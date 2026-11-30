@@ -10,6 +10,7 @@ here instead; this file is read by Claude Code only.
 - `app/`: the web app (Next.js 16 App Router, `output: 'standalone'`, Node server). Read `app/AGENTS.md` before
   writing Next.js code: this Next version differs from older docs.
 - `landing/index.html`: the marketing page for seyyahname.com, one self-contained file.
+- `README.md` (root) is the public project overview (features, stack, quick start); keep it in step with the app.
 - `DEPLOYMENT.md` (Hostinger setup, environment table) and `app/README.md` are the deployment references.
 - Learner data at the repo root: `profile.json`, `vocabulary.md`, `error_ledger.md`, `sessions/`. Their formats are
   fixed by section 6 of the root `CLAUDE.md`; the app reads and writes the same files (`DATA_DIR` in production).
@@ -87,6 +88,8 @@ here instead; this file is read by Claude Code only.
 
 ## Git
 
+- The repository is `https://github.com/deveciozgur/seyyahname-app.git` (renamed from `seyyahname` on 2026-11-30;
+  the old URL still redirects, but use the new one in docs and remotes).
 - Work on `main` and push to `origin main`. Commit as `gamedev.ist`, the author of the existing history.
 - Conventional commit messages (`fix(app): …`, `docs(claude): …`). Commit, push and deploy only after the owner
   approves. Never change Hostinger settings, `.github/workflows/ci.yml` or production environment variables.
