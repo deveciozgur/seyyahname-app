@@ -22,7 +22,7 @@ The marketing site for the root domain is a separate, self-contained page in `la
 ## 1. Get the code onto the server
 
 ```bash
-git clone https://github.com/deveciozgur/seyyahname.git seyyahname
+git clone https://github.com/deveciozgur/seyyahname-app.git seyyahname
 cd seyyahname/app
 npm ci
 npm run build          # creates .next/standalone/ and copies public/, static/ and CLAUDE.md into it
