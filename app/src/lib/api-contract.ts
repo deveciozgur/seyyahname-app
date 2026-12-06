@@ -13,6 +13,7 @@ export const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 export type ApiErrorBody = { error: string; locked?: boolean; version?: number };
 
 // GET /api/auth · POST /api/auth {pin} · DELETE /api/auth
+/** ai, model and version are filled in only for a signed-in request (empty otherwise). */
 export type AuthStatus = { authenticated: boolean; ai: boolean; model: string; version: string };
 export type VerifyRequest = { pin: string };
 export type VerifyResponse = { authenticated: boolean };

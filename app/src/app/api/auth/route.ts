@@ -1,5 +1,5 @@
 // Lock screen session.
-//   GET    → AuthStatus
+//   GET    → AuthStatus (ai, model and version only with a session)
 //   POST   {pin} → sets the session cookie (JWT, HS256)
 //   DELETE → clears it
 import { createHash, timingSafeEqual } from 'node:crypto';
@@ -18,7 +18,9 @@ const samePin = (a: string, b: string) => timingSafeEqual(createHash('sha256').u
 export function GET(req: NextRequest) {
   return handle(async () => {
     assertConfigured();
-    return json<AuthStatus>({ authenticated: await isAuthenticated(req), ai: Boolean(env.geminiKey), model: env.geminiModel, version: APP_VERSION });
+    // Signed-out visitors learn only that they are signed out: the model and version are for the app.
+    if (!(await isAuthenticated(req))) return json<AuthStatus>({ authenticated: false, ai: false, model: '', version: '' });
+    return json<AuthStatus>({ authenticated: true, ai: Boolean(env.geminiKey), model: env.geminiModel, version: APP_VERSION });
   });
 }
 
