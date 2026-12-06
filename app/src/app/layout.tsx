@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next';
+import { headers } from 'next/headers';
 import { ThemeProvider } from '@/lib/theme/ThemeProvider';
 import { THEME_SCRIPT } from '@/lib/theme/script';
 import './globals.css';
@@ -8,8 +9,8 @@ const DESCRIPTION = 'Seyyahname: Full-stack AI English learning coach featuring 
 
 /**
  * Canonical origin for canonical/OpenGraph/Twitter URLs: SITE_URL if set, the production domain for
- * production builds, localhost in development. Prerendered pages (such as /unlock) keep the build-time
- * value; the signed-in pages are rendered per request and read it at runtime.
+ * production, localhost in development. Every page is rendered per request (the CSP nonce in RootLayout),
+ * so it is read at runtime.
  */
 const PRODUCTION_URL = 'https://app.seyyahname.com';
 function siteUrl(): URL {
@@ -47,11 +48,13 @@ export const viewport: Viewport = {
   ],
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+// Reading the request's CSP nonce (set by proxy.ts) renders every page per request, as nonces require.
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const nonce = (await headers()).get('x-nonce') ?? undefined;
   return (
     <html lang="en" data-theme="dark" suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>
       <body>
         <ThemeProvider>{children}</ThemeProvider>

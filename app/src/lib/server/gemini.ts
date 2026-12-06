@@ -3,13 +3,19 @@ import { ApiError, GoogleGenAI, type Content } from '@google/genai';
 import type { ChatMessage } from '../api-contract.ts';
 import { env } from './env.ts';
 
+/**
+ * SDK 3.x defaults the Gemini Developer API to v1, which has neither the "-latest" model aliases (the
+ * default GEMINI_MODEL is gemini-flash-latest) nor every preview model. v1beta keeps them working.
+ */
+export const GEMINI_API_VERSION = 'v1beta';
+
 let client: { key: string; base: string; ai: GoogleGenAI } | null = null;
 
 function ai(): GoogleGenAI {
   const key = env.geminiKey;
   const base = env.geminiBaseUrl;
   if (!client || client.key !== key || client.base !== base) {
-    client = { key, base, ai: new GoogleGenAI({ apiKey: key, ...(base ? { httpOptions: { baseUrl: base } } : {}) }) };
+    client = { key, base, ai: new GoogleGenAI({ apiKey: key, apiVersion: GEMINI_API_VERSION, ...(base ? { httpOptions: { baseUrl: base } } : {}) }) };
   }
   return client.ai;
 }

@@ -19,6 +19,9 @@ const nextConfig: NextConfig = {
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
           // The speaking module records the learner's voice on this site only.
           { key: 'Permissions-Policy', value: 'microphone=(self), camera=(), geolocation=()' },
+          // HTTPS only from here on, in production. 180 days and this host only (no includeSubDomains or
+          // preload), so the commitment stays small; browsers ignore the header on plain-HTTP responses.
+          ...(process.env.NODE_ENV === 'production' ? [{ key: 'Strict-Transport-Security', value: 'max-age=15552000' }] : []),
         ],
       },
     ];

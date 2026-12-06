@@ -7,7 +7,9 @@ import { createStorage } from './storage.ts';
 import { createSessionToken, verifySessionToken } from './session.ts';
 import { GLOBAL_MAX_FAILS, MAX_FAILS, WINDOW_MS, clientIp, createLimiter } from './rate-limit.ts';
 import { curriculumContext } from './coach-prompt.ts';
-import { chatContents } from './gemini.ts';
+import { chatContents, generateFeedbackJson } from './gemini.ts';
+import { contentSecurityPolicy, createNonce } from './csp.ts';
+import http from 'node:http';
 
 const tmp = () => fs.mkdtemp(path.join(os.tmpdir(), 'seyyahname-'));
 
@@ -112,4 +114,42 @@ test('chat contents keep user/model turns and start with the learner', () => {
     { role: 'user', parts: [{ text: 'hello' }] },
     { role: 'model', parts: [{ text: 'welcome' }] },
   ]);
+});
+
+test('Gemini requests use v1beta, where the default -latest model alias exists', async (t) => {
+  const seen: string[] = [];
+  const server = http.createServer((req, res) => {
+    seen.push(req.url ?? '');
+    req.resume();
+    req.on('end', () => {
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify({ candidates: [{ content: { role: 'model', parts: [{ text: '{"ok":true}' }] }, finishReason: 'STOP' }], modelVersion: 'stand-in' }));
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const saved = { key: process.env.GEMINI_API_KEY, base: process.env.GEMINI_BASE_URL, model: process.env.GEMINI_MODEL };
+  t.after(() => {
+    for (const [k, v] of [['GEMINI_API_KEY', saved.key], ['GEMINI_BASE_URL', saved.base], ['GEMINI_MODEL', saved.model]] as const) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  });
+  const { port } = server.address() as { port: number };
+  process.env.GEMINI_API_KEY = 'test-key';
+  process.env.GEMINI_BASE_URL = `http://127.0.0.1:${port}`;
+  delete process.env.GEMINI_MODEL;
+  const out = await generateFeedbackJson('system', 'prompt');
+  assert.equal(out.text, '{"ok":true}');
+  assert.match(seen[0], /^\/v1beta\/models\/gemini-flash-latest:generateContent/);
+});
+
+test('the CSP runs scripts only with the nonce and loads nothing from other origins', () => {
+  const a = createNonce();
+  assert.notEqual(a, createNonce());
+  const prod = contentSecurityPolicy(a, false);
+  assert.ok(prod.includes(`script-src 'self' 'nonce-${a}' 'strict-dynamic';`), prod);
+  assert.doesNotMatch(prod, /unsafe-eval|script-src[^;]*unsafe-inline|https?:|\*/);
+  for (const d of ["default-src 'self'", "connect-src 'self'", "img-src 'self' data: blob:", "object-src 'none'", "frame-ancestors 'none'", "base-uri 'self'"]) assert.ok(prod.includes(d), d);
+  assert.match(contentSecurityPolicy(a, true), /'unsafe-eval'/);
 });

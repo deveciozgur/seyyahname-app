@@ -26,11 +26,14 @@ here instead; this file is read by Claude Code only.
 - The signed-in pages (`app/src/app/(coach)/layout.tsx`) are `force-dynamic` on purpose. Prerendered pages go out
   with `s-maxage=31536000`, and Hostinger's CDN caches them in front of the `proxy.ts` gate: it served the Studio frame to
   signed-out visitors and would keep serving stale HTML after a deploy.
+- Security headers: `proxy.ts` sets a per-request CSP with a script nonce (`app/src/lib/server/csp.ts`); the root
+  layout reads `x-nonce` for the theme script, which makes every page dynamic. A new inline `<script>` needs that
+  nonce. HSTS (180 days, no `includeSubDomains`) comes from `next.config.ts` in production only.
 - `npm test`: Node's test runner over `src/lib/core/*.test.ts` and `src/lib/server/*.test.ts`.
 - `npm run typecheck`: `tsc --noEmit`. `noUnusedLocals` and `noUnusedParameters` are on and act as the lint gate
   (there is no ESLint config).
 - Environment: `APP_SECRET_PIN`, `APP_SESSION_SECRET`, `SESSION_DAYS`, `DATA_DIR`, `GEMINI_API_KEY`, `GEMINI_MODEL`,
-  `GEMINI_BASE_URL`, `COACH_RULES_FILE`, `PORT`, and `SITE_URL` (read at build time; defaults to
+  `GEMINI_BASE_URL`, `COACH_RULES_FILE`, `PORT`, and `SITE_URL` (read at runtime; defaults to
   `https://app.seyyahname.com` in production). See `app/.env.example`; never commit a real `.env`.
 
 ## Local development
@@ -40,7 +43,7 @@ here instead; this file is read by Claude Code only.
   file. `GEMINI_API_KEY` is optional (without it the Coach chat is off and offline feedback runs).
 - `DATA_DIR=data`: `app/data/` is created from the templates on first run and is git-ignored. Never download or edit
   the production learner data.
-- CI uses Node 22; local development on Node 24 also works (`engines` is `>=20.9`).
+- CI uses Node 22; local development on Node 24 also works (`engines` is `>=22`: `@google/genai` 3 needs it).
 - `npm start` (standalone) does not read `.env.local`; pass variables on the command line. Production cookies are
   `Secure`: Chrome accepts that on localhost, Safari may not.
 - To test signed-in routes, `POST /api/auth` with `{"pin": …}` and the `x-requested-with: seyyahname` header, then

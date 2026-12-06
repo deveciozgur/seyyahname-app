@@ -22,3 +22,13 @@ Notable changes to Seyyahname. Newest first; dates are YYYY-MM-DD.
 - Dependencies: `next` 16.5.0 and `@google/genai` 2.32.0 (pulls `ws` 8.23.1), which clear the open `npm audit`
   advisories, plus the other in-range updates (jose, marked, motion 14, Tailwind, fonts, types).
 - `GET /api/auth` returns the Gemini model and app version only to a signed-in request.
+- Content Security Policy on every page (`app/src/lib/server/csp.ts`, set by `proxy.ts`): scripts run only with a
+  per-request nonce, the browser connects and loads images only from the app itself, and plugins, framing and
+  foreign form targets are blocked. The root layout reads the nonce, so every page now renders per request
+  (`SITE_URL` is read at runtime). HSTS (`max-age=15552000`, this host only) is sent in production.
+
+### Dependencies
+- `@google/genai` 3.7.0. SDK 3 defaults to the `v1` API, which lacks the `gemini-flash-latest` alias the app uses
+  by default, so the client is pinned to `v1beta` (covered by a stand-in server test). It needs Node 22: `engines`,
+  `README.md`, `DEPLOYMENT.md` and the developer notes now say Node 22 or later.
+- `motion` 15.0.1 (no code changes; exiting elements in `AnimatePresence` are now `inert`).

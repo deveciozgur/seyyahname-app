@@ -16,7 +16,7 @@ The marketing site for the root domain is a separate, self-contained page in `la
 
 ## Requirements
 
-- **Node.js 20.9 or later** (22 LTS recommended). On shared hosting, the control panel must offer a "Node.js application" feature (cPanel "Setup Node.js App", Plesk "Node.js", DirectAdmin, Hostinger, etc.). Plans that only offer PHP/FTP will not work.
+- **Node.js 22 or later** (22 LTS recommended; the Gemini SDK needs 22). On shared hosting, the control panel must offer a "Node.js application" feature (cPanel "Setup Node.js App", Plesk "Node.js", DirectAdmin, Hostinger, etc.). Plans that only offer PHP/FTP will not work.
 - Write access to the data folder.
 
 ## 1. Get the code onto the server
@@ -44,7 +44,7 @@ Open the panel's "Environment variables" section (or create `app/.env`; template
 | `GEMINI_MODEL` | No | Defaults to `gemini-flash-latest` (Google's current Flash model). |
 | `DATA_DIR` | No | Data folder. Relative paths start at the `app/` folder; safest is an absolute path outside the app (`/home/USER/seyyahname-data`). |
 | `SESSION_DAYS` | No | Session length in days (default 7). |
-| `SITE_URL` | No | Public address for canonical links and share previews (OpenGraph/Twitter). Set it before the **build**: prerendered pages such as the unlock screen keep the build-time value, while the signed-in pages (rendered per request) read it at runtime. Defaults to `https://app.seyyahname.com` in production builds. |
+| `SITE_URL` | No | Public address for canonical links and share previews (OpenGraph/Twitter). Every page is rendered per request (the Content Security Policy nonce requires it), so a change takes effect on restart. Defaults to `https://app.seyyahname.com` in production. |
 | `PORT` | Set by the panel | Port for `npm start` (default 3000). |
 
 ## 3. Start the app
