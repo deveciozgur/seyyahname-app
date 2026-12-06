@@ -7,8 +7,9 @@ const NAME = 'Seyyahname AI Coach';
 const DESCRIPTION = 'Seyyahname: Full-stack AI English learning coach featuring CEFR curriculum, SM-2 vocabulary system, and real-time streaming feedback.';
 
 /**
- * Canonical origin for canonical/OpenGraph/Twitter URLs. Most pages are prerendered, so this is read at
- * build time: SITE_URL if set, the production domain for production builds, localhost in development.
+ * Canonical origin for canonical/OpenGraph/Twitter URLs: SITE_URL if set, the production domain for
+ * production builds, localhost in development. Prerendered pages (such as /unlock) keep the build-time
+ * value; the signed-in pages are rendered per request and read it at runtime.
  */
 const PRODUCTION_URL = 'https://app.seyyahname.com';
 function siteUrl(): URL {
