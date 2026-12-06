@@ -11,6 +11,8 @@ here instead; this file is read by Claude Code only.
   writing Next.js code: this Next version differs from older docs.
 - `landing/index.html`: the marketing page for seyyahname.com, one self-contained file.
 - `README.md` (root) is the public project overview (features, stack, quick start); keep it in step with the app.
+- `CHANGELOG.md`: dated release notes, newest first (`## YYYY-MM-DD`, then `### Docs` / `### App` style groups).
+  Add a short entry with each notable change. `README.md` and `CHANGELOG.md` are written in English only.
 - `DEPLOYMENT.md` (Hostinger setup, environment table) and `app/README.md` are the deployment references.
 - Learner data at the repo root: `profile.json`, `vocabulary.md`, `error_ledger.md`, `sessions/`. Their formats are
   fixed by section 6 of the root `CLAUDE.md`; the app reads and writes the same files (`DATA_DIR` in production).
