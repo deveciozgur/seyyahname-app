@@ -2,6 +2,12 @@
 
 Notable changes to Seyyahname. Newest first; dates are YYYY-MM-DD.
 
+## 2026-12-07
+
+### CI
+- `.github/workflows/ci.yml`: `actions/checkout` and `actions/setup-node` v7 (Node 24 runtime), which clears the
+  Node 20 deprecation warning. Approved by the owner as an exception to the hands-off rule for this file.
+
 ## 2026-12-06
 
 ### Docs
