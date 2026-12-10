@@ -28,7 +28,7 @@ jobs:
       - run: npm run build
       - name: Smoke test the standalone server
         env:
-          APP_SECRET_PIN: ci-pin
+          APP_SECRET_PIN: ci-pin-1234
           APP_SESSION_SECRET: ci-secret
           DATA_DIR: ${{ runner.temp }}/seyyahname-data
           PORT: 3100

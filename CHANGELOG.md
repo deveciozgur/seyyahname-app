@@ -2,6 +2,29 @@
 
 Notable changes to Seyyahname. Newest first; dates are YYYY-MM-DD.
 
+## 2026-12-08
+
+### Security
+- PIN lock: `X-Forwarded-For` / `X-Real-IP` are used only with the new `TRUST_PROXY=1` setting. Without a proxy a
+  client could change the header to reset its lockout; now every request counts as one address instead.
+- In production the API answers 503 while `APP_SESSION_SECRET` is empty or `APP_SECRET_PIN` is `change-me` or
+  shorter than 8 characters (`configProblem` in `app/src/lib/server/env.ts`).
+- Request bodies are read as a stream and reading stops at the route's size limit (`app/src/lib/server/body.ts`),
+  also when there is no `Content-Length`. A body the client stops sending mid-upload is answered with 400 instead
+  of a 500 server error (`readJsonObject`).
+- Chat stream: only Gemini errors reach the browser verbatim; other errors send a generic message and are logged on
+  the server.
+
+### App
+- `APP_VERSION` is read from `app/package.json` instead of a second hard-coded copy.
+- Tests for `clientIp` with and without `TRUST_PROXY`, the body size limit, the JSON body errors (400/413, aborted
+  upload), the production config check and the version.
+
+### Docs
+- `app/.env.example`: `SITE_URL` is read at runtime (pages are rendered per request); added `TRUST_PROXY`.
+- `DEPLOYMENT.md`: CSP (nonce) and HSTS in the Security section, the standalone smoke test and `TRUST_PROXY` in the
+  CI section, `TRUST_PROXY` and the production PIN rules in the environment table.
+
 ## 2026-12-07
 
 ### CI

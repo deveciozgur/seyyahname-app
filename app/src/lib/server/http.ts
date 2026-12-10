@@ -2,7 +2,8 @@
 // session check.
 import { NextResponse, type NextRequest } from 'next/server';
 import { CSRF_HEADER, CSRF_VALUE, type ApiErrorBody } from '../api-contract.ts';
-import { env } from './env.ts';
+import { readJsonObject } from './body.ts';
+import { configProblem, env } from './env.ts';
 import { SESSION_COOKIE, verifySessionToken } from './session.ts';
 import { createStorage, type Storage } from './storage.ts';
 
@@ -38,10 +39,14 @@ export function warnMissingConfig() {
   if (!env.sessionSecret) console.warn('[seyyahname] APP_SESSION_SECRET is not set: sessions are signed with a key derived from the PIN alone. Set a long random value.');
 }
 
-/** The routes answer 503 with the fix when the PIN is missing. */
+/**
+ * The routes answer 503 with the fix when the PIN is missing, or in production when the session secret is
+ * missing or the PIN is the example value or shorter than 8 characters.
+ */
 export function assertConfigured() {
   warnMissingConfig();
-  if (!env.pin) throw new HttpError('APP_SECRET_PIN is not set. Add it to the server environment variables (or the .env file).', 503);
+  const problem = configProblem();
+  if (problem) throw new HttpError(problem, 503);
 }
 
 export async function isAuthenticated(req: NextRequest) {
@@ -53,19 +58,15 @@ export async function assertAuthenticated(req: NextRequest) {
   if (!(await isAuthenticated(req))) throw new HttpError('Session expired.', 401, { locked: true });
 }
 
-/** JSON body with a size limit (the coach files are at most 1 MB each). */
+/**
+ * JSON body with a size limit (the coach files are at most 1 MB each); reading stops at maxBytes. A body
+ * the client stops sending mid-upload is a 400, not a server error.
+ */
 export async function readJson<T>(req: NextRequest, maxBytes = 4 * 1024 * 1024): Promise<T> {
-  const length = Number(req.headers.get('content-length') ?? 0);
-  if (length > maxBytes) throw new HttpError('Request too large.', 413);
-  const text = await req.text();
-  if (Buffer.byteLength(text) > maxBytes) throw new HttpError('Request too large.', 413);
-  try {
-    const data = JSON.parse(text);
-    if (data && typeof data === 'object' && !Array.isArray(data)) return data as T;
-  } catch {
-    /* fall through */
-  }
-  throw new HttpError('The request body must be a JSON object.', 400);
+  const body = await readJsonObject<T>(req, maxBytes);
+  // `=== false`, not `!body.ok`: with "strict": false the negation doesn't narrow the union
+  if (body.ok === false) throw new HttpError(body.error, body.status);
+  return body.data;
 }
 
 /** Runs a handler and maps thrown HttpError / StorageError (anything with a status) to JSON errors. */

@@ -1,5 +1,6 @@
 // Brute-force brake for the PIN: MAX_FAILS wrong PINs from one address lock it for the window;
 // GLOBAL_MAX_FAILS from all addresses together lock everyone. In memory: one Node process serves the app.
+import { env } from './env.ts';
 
 export const MAX_FAILS = 5;
 export const GLOBAL_MAX_FAILS = 30;
@@ -51,10 +52,13 @@ const g = globalThis as typeof globalThis & { __seyyahnamePinLimiter?: ReturnTyp
 export const pinLimiter = (g.__seyyahnamePinLimiter ??= createLimiter());
 
 /**
- * The client address. Behind the hosting panel's reverse proxy the last X-Forwarded-For entry is the
- * one that proxy added (earlier entries come from the client and can be forged).
+ * The client address. Only with TRUST_PROXY=1 (behind the hosting panel's reverse proxy) are the proxy
+ * headers used: the last X-Forwarded-For entry is the one that proxy added (earlier entries come from the
+ * client and can be forged). Without a proxy the client writes these headers itself, so a changed header
+ * would reset its lockout; every request then shares one address instead (fail closed).
  */
-export function clientIp(headers: Headers): string {
+export function clientIp(headers: Headers, trustProxy = env.trustProxy): string {
+  if (!trustProxy) return 'local';
   const xff = headers.get('x-forwarded-for');
   if (xff) {
     const hops = xff.split(',').map((s) => s.trim()).filter(Boolean);

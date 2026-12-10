@@ -5,7 +5,7 @@ import type { NextRequest } from 'next/server';
 import type { ChatEvent, ChatRequest } from '@/lib/api-contract';
 import { chatInstruction } from '@/lib/server/coach-prompt';
 import { env } from '@/lib/server/env';
-import { chatContents, streamChat } from '@/lib/server/gemini';
+import { GeminiError, chatContents, streamChat } from '@/lib/server/gemini';
 import { HttpError, NO_STORE, assertAuthenticated, assertSameApp, handle, readJson, storage } from '@/lib/server/http';
 
 export const dynamic = 'force-dynamic';
@@ -33,7 +33,14 @@ export function POST(req: NextRequest) {
           for await (const text of streamChat(system, contents, upstream.signal)) controller.enqueue(event({ text }));
           if (!upstream.signal.aborted) controller.enqueue(event({ done: true }));
         } catch (err) {
-          if (!upstream.signal.aborted) controller.enqueue(event({ error: `${err instanceof Error ? err.message : String(err)}.` }));
+          if (!upstream.signal.aborted) {
+            // Gemini messages are written for the learner; anything else may carry server details, so it goes to the log.
+            if (err instanceof GeminiError) controller.enqueue(event({ error: `${err.message}.` }));
+            else {
+              console.error('[seyyahname] chat stream error:', err);
+              controller.enqueue(event({ error: 'Server error. See the server log for details.' }));
+            }
+          }
         } finally {
           try {
             controller.close();

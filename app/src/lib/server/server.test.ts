@@ -9,6 +9,8 @@ import { GLOBAL_MAX_FAILS, MAX_FAILS, WINDOW_MS, clientIp, createLimiter } from 
 import { curriculumContext } from './coach-prompt.ts';
 import { chatContents, generateFeedbackJson } from './gemini.ts';
 import { contentSecurityPolicy, createNonce } from './csp.ts';
+import { readBodyText, readJsonObject } from './body.ts';
+import { APP_VERSION, configProblem } from './env.ts';
 import http from 'node:http';
 
 const tmp = () => fs.mkdtemp(path.join(os.tmpdir(), 'seyyahname-'));
@@ -91,7 +93,89 @@ test('pin limiter locks an address after 5 failures and everyone after 30', () =
   assert.equal(l.wait('1.1.1.1'), 0);
   for (let i = 0; i < GLOBAL_MAX_FAILS; i++) l.fail(`10.0.0.${i}`);
   assert.ok(l.wait('3.3.3.3') > 0);
-  assert.equal(clientIp(new Headers({ 'x-forwarded-for': 'forged, 9.9.9.9' })), '9.9.9.9');
+});
+
+test('clientIp trusts proxy headers only with TRUST_PROXY', (t) => {
+  const saved = process.env.TRUST_PROXY;
+  t.after(() => {
+    if (saved === undefined) delete process.env.TRUST_PROXY;
+    else process.env.TRUST_PROXY = saved;
+  });
+  const forged = new Headers({ 'x-forwarded-for': 'forged, 9.9.9.9', 'x-real-ip': '8.8.8.8' });
+  assert.equal(clientIp(forged, true), '9.9.9.9', 'the last hop is the one the proxy added');
+  assert.equal(clientIp(new Headers({ 'x-real-ip': '8.8.8.8' }), true), '8.8.8.8');
+  assert.equal(clientIp(forged, false), 'local', 'without a proxy the headers are ignored');
+  delete process.env.TRUST_PROXY;
+  assert.equal(clientIp(forged), 'local');
+  process.env.TRUST_PROXY = '1';
+  assert.equal(clientIp(forged), '9.9.9.9');
+});
+
+test('request bodies stop at the size limit, with or without Content-Length', async () => {
+  const post = (body: BodyInit, headers: Record<string, string> = {}) => new Request('http://local/api', { method: 'POST', body, headers, duplex: 'half' } as RequestInit);
+  assert.equal(await readBodyText(post('{"a":1}'), 100), '{"a":1}');
+  assert.equal(await readBodyText(post('x'.repeat(101), { 'content-length': '101' }), 100), null, 'Content-Length over the limit');
+  let pulled = 0;
+  const endless = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      pulled += 1;
+      controller.enqueue(new Uint8Array(64));
+    },
+  });
+  assert.equal(await readBodyText(post(endless), 1000), null, 'a chunked body without Content-Length');
+  assert.ok(pulled < 100, `reading stopped early (${pulled} chunks)`);
+  const ok = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode('{"ü":'));
+      controller.enqueue(new TextEncoder().encode('true}'));
+      controller.close();
+    },
+  });
+  assert.equal(await readBodyText(post(ok), 1000), '{"ü":true}');
+});
+
+test('JSON bodies map to 400/413 client errors, including a client that aborts mid-upload', async () => {
+  const post = (body: BodyInit, headers: Record<string, string> = {}) => new Request('http://local/api', { method: 'POST', body, headers, duplex: 'half' } as RequestInit);
+  assert.deepEqual(await readJsonObject(post('{"a":1}'), 100), { ok: true, data: { a: 1 } });
+  assert.deepEqual(await readJsonObject(post('[1]'), 100), { ok: false, status: 400, error: 'The request body must be a JSON object.' });
+  assert.deepEqual(await readJsonObject(post('{"a":'), 100), { ok: false, status: 400, error: 'The request body must be a JSON object.' });
+  assert.deepEqual(await readJsonObject(post('x'.repeat(101), { 'content-length': '101' }), 100), { ok: false, status: 413, error: 'Request too large.' });
+  const aborted = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode('{"a":'));
+      controller.error(new Error('client aborted'));
+    },
+  });
+  assert.deepEqual(await readJsonObject(post(aborted), 1000), { ok: false, status: 400, error: 'The request body could not be read.' });
+});
+
+test('production refuses a missing session secret and a weak PIN', (t) => {
+  const saved = { pin: process.env.APP_SECRET_PIN, secret: process.env.APP_SESSION_SECRET };
+  t.after(() => {
+    for (const [k, v] of [['APP_SECRET_PIN', saved.pin], ['APP_SESSION_SECRET', saved.secret]] as const) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  });
+  delete process.env.APP_SECRET_PIN;
+  process.env.APP_SESSION_SECRET = 'secret';
+  assert.match(configProblem(false), /APP_SECRET_PIN is not set/);
+  assert.match(configProblem(true), /APP_SECRET_PIN is not set/);
+  process.env.APP_SECRET_PIN = 'change-me';
+  assert.equal(configProblem(false), '', 'development accepts the example PIN');
+  assert.match(configProblem(true), /too weak/);
+  process.env.APP_SECRET_PIN = '1234567';
+  assert.match(configProblem(true), /too weak/);
+  process.env.APP_SECRET_PIN = '12345678';
+  assert.equal(configProblem(true), '');
+  delete process.env.APP_SESSION_SECRET;
+  assert.match(configProblem(true), /APP_SESSION_SECRET is not set/);
+  assert.equal(configProblem(false), '');
+});
+
+test('the app version comes from package.json', async () => {
+  const pkg = JSON.parse(await fs.readFile(new URL('../../../package.json', import.meta.url), 'utf8'));
+  assert.equal(APP_VERSION, pkg.version);
 });
 
 test('curriculum context follows the active band and points Polish to the next one', () => {

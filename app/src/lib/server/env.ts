@@ -1,13 +1,15 @@
 // Server configuration from the environment (.env, .env.local or the hosting panel). Read on use, so
 // tests and a changed panel setting need no rebuild.
 import path from 'node:path';
+import pkg from '../../../package.json' with { type: 'json' };
 
 const str = (key: string, fallback = '') => {
   const v = process.env[key];
   return v === undefined || v.trim() === '' ? fallback : v.trim();
 };
 
-export const APP_VERSION = '2.0.0';
+/** From app/package.json, so the version lives in one place (bundled at build time). */
+export const APP_VERSION: string = pkg.version;
 
 export const env = {
   get pin() {
@@ -19,6 +21,13 @@ export const env = {
   get sessionDays() {
     const n = Number(str('SESSION_DAYS', '7'));
     return Number.isFinite(n) && n > 0 ? Math.min(n, 90) : 7;
+  },
+  /**
+   * TRUST_PROXY=1: the app runs behind a reverse proxy that appends the visitor address to
+   * X-Forwarded-For. Without a proxy the client could write that header itself, so it is ignored.
+   */
+  get trustProxy() {
+    return ['1', 'true', 'yes'].includes(str('TRUST_PROXY').toLowerCase());
   },
   get geminiKey() {
     return str('GEMINI_API_KEY');
@@ -43,3 +52,18 @@ export const env = {
     return path.resolve(/* turbopackIgnore: true */ project, str('DATA_DIR', 'data'));
   },
 };
+
+export const MIN_PIN_LENGTH = 8;
+
+/**
+ * Why the server must not accept sign-ins yet, or '' when it may. In production a missing session secret
+ * or the example / a short PIN counts as unconfigured, so a half-finished setup is never exposed.
+ */
+export function configProblem(production = process.env.NODE_ENV === 'production'): string {
+  const pin = env.pin;
+  if (!pin) return 'APP_SECRET_PIN is not set. Add it to the server environment variables (or the .env file).';
+  if (!production) return '';
+  if (!env.sessionSecret) return 'APP_SESSION_SECRET is not set. Add a long random value to the server environment variables.';
+  if (pin === 'change-me' || pin.length < MIN_PIN_LENGTH) return `APP_SECRET_PIN is too weak: replace the example value with at least ${MIN_PIN_LENGTH} characters.`;
+  return '';
+}

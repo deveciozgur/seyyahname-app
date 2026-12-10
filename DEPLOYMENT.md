@@ -38,8 +38,9 @@ Open the panel's "Environment variables" section (or create `app/.env`; template
 
 | Variable | Required | Description |
 |---|---|---|
-| `APP_SECRET_PIN` | **Yes** | The PIN the lock screen asks for. If empty, the API returns 503. |
-| `APP_SESSION_SECRET` | **Yes** (in production) | A long random string that signs the session JWT. Changing it signs everyone out. Generate one: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
+| `APP_SECRET_PIN` | **Yes** | The PIN the lock screen asks for. If empty, the API returns 503; in production it also returns 503 while the PIN is `change-me` or shorter than 8 characters. |
+| `APP_SESSION_SECRET` | **Yes** (in production) | A long random string that signs the session JWT. Changing it signs everyone out. In production the API returns 503 while it is empty. Generate one: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
+| `TRUST_PROXY` | Behind a proxy | Set to `1` when a reverse proxy (the hosting panel, Nginx) sits in front of the app and appends the visitor address to `X-Forwarded-For`. Leave it empty without a proxy: the client could forge that header, so it is ignored and the PIN lock counts all visitors as one address. |
 | `GEMINI_API_KEY` | Recommended | Enables the coach chat and AI feedback. Without it, the offline feedback engine runs. |
 | `GEMINI_MODEL` | No | Defaults to `gemini-flash-latest` (Google's current Flash model). |
 | `DATA_DIR` | No | Data folder. Relative paths start at the `app/` folder; safest is an absolute path outside the app (`/home/USER/seyyahname-data`). |
@@ -63,7 +64,7 @@ PORT=3000 pm2 start npm --name seyyahname -- start
 pm2 save
 ```
 
-Route traffic in Nginx with `proxy_pass http://127.0.0.1:3000;`. Add `proxy_buffering off;` so the chat streams; the API already sends `X-Accel-Buffering: no`. For the real visitor IP add `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`, and for HTTPS add `proxy_set_header X-Forwarded-Proto $scheme;`.
+Route traffic in Nginx with `proxy_pass http://127.0.0.1:3000;`. Add `proxy_buffering off;` so the chat streams; the API already sends `X-Accel-Buffering: no`. For the real visitor IP add `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;` and set `TRUST_PROXY=1` for the app, and for HTTPS add `proxy_set_header X-Forwarded-Proto $scheme;`.
 
 ## 4. Migrating data from the PHP version
 
@@ -80,10 +81,13 @@ The saved theme preference moves to a new browser key (`seyyahname.theme`), so i
 - **The data folder is not reachable from the web:** Next.js only serves `public/` and the build output; `DATA_DIR`, `.env` and `CLAUDE.md` cannot be read from any URL.
 - **Session:** a correct PIN produces an expiring JWT (default 7 days) signed with HS256 via `jose`. Cookie: `seyyahname_session; HttpOnly; Path=/; SameSite=Lax; Secure` (always `Secure` in production and behind HTTPS).
 - **PIN comparison:** constant-time (`timingSafeEqual`).
-- **Rate limiting:** 5 wrong PINs from one IP lock that IP for 15 minutes; 30 wrong attempts across all IPs lock everyone out for 15 minutes. The IP is the last `X-Forwarded-For` entry, the one added by the reverse proxy (entries written by the client are ignored).
+- **Rate limiting:** 5 wrong PINs from one IP lock that IP for 15 minutes; 30 wrong attempts across all IPs lock everyone out for 15 minutes. With `TRUST_PROXY=1` the IP is the last `X-Forwarded-For` entry, the one added by the reverse proxy (entries written by the client are ignored). Without it the proxy headers are not trusted and every request counts as one address, so a forged header cannot reset the lock.
 - **Cross-site requests:** every request that changes data must carry the `x-requested-with: seyyahname` header; together with the `SameSite=Lax` cookie this blocks cross-site requests.
 - **Saving:** only `profile.json`, `vocabulary.md`, `error_ledger.md` and `sessions/YYYY-MM-DD.md` can be written (at most 1 MB each; `profile.json` must be a valid JSON object). Writes go to a temporary file and are moved into place with an atomic `rename`; a lock file prevents two simultaneous writes; a version number stops two devices from overwriting each other (409 → the latest data is reloaded and the operation retried).
 - **Headers:** `X-Powered-By` is off; `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy` and `Permissions-Policy` (microphone for this site only) are sent. API responses are `no-store` and `noindex`.
+- **Content Security Policy:** `proxy.ts` sends a per-request CSP (`app/src/lib/server/csp.ts`). Scripts run only with that request's nonce (`'strict-dynamic'`, no `unsafe-inline` or `unsafe-eval` in production); the browser connects to and loads images only from the app itself; plugins (`object-src 'none'`), framing (`frame-ancestors 'none'`), foreign `<base>` URLs (`base-uri 'self'`) and foreign form targets (`form-action 'self'`) are blocked. Styles allow `'unsafe-inline'` (React style attributes and motion). Because the root layout reads the nonce, every page is rendered per request.
+- **HSTS:** in production `next.config.ts` sends `Strict-Transport-Security: max-age=15552000` (180 days, this host only, no `includeSubDomains`), so browsers keep using HTTPS.
+- **Errors:** unexpected server errors reach the browser only as a generic message (also in the chat stream); the details go to the server log.
 - **Anonymous lock screen:** `/unlock` shows only a PIN field and a sign-in button, with a neutral tab title. Note: for share previews, the page head (invisible meta tags) contains the Seyyahname name and description.
 
 ## 6. Updating
@@ -104,6 +108,10 @@ The data folder sits outside the build output, so updates never touch your progr
 ## 8. Continuous integration
 
 `.github/workflows/ci.yml` runs `npm ci`, `npm run typecheck`, `npm test` and `npm run build` on every push and pull request.
+
+It then smoke-tests the standalone build: it starts `npm start` on port 3100 with CI-only `APP_SECRET_PIN`, `APP_SESSION_SECRET` and a temporary `DATA_DIR`, and checks that `GET /api/auth` answers `"authenticated":false`, `GET /api/state` answers 401 and `/` redirects (307) to the lock screen. The server runs in production mode, so the CI PIN must meet the production rules (8+ characters, not `change-me`).
+
+The smoke test runs without a proxy and leaves `TRUST_PROXY` unset. In production behind the hosting panel or Nginx, set `TRUST_PROXY=1` (see the environment table) so the PIN lock tells visitors apart.
 
 ## 9. Troubleshooting
 
