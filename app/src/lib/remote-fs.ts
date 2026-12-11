@@ -38,6 +38,8 @@ export async function request<T>(path: string, init: { method?: 'GET' | 'POST' |
   return data as T;
 }
 
+export type RemoteFSSnapshot = { files: Map<string, string>; sessions: Set<string>; dirty: Set<string>; version: number; loaded: boolean };
+
 export class RemoteFS implements StateFS {
   private files = new Map<string, string>();
   private sessions = new Set<string>();
@@ -56,6 +58,19 @@ export class RemoteFS implements StateFS {
 
   get hasUnsaved() {
     return this.dirty.size > 0;
+  }
+
+  /** A copy of the in-memory state, so an operation whose save fails can be rolled back (see api.ts mutate). */
+  snapshot(): RemoteFSSnapshot {
+    return { files: new Map(this.files), sessions: new Set(this.sessions), dirty: new Set(this.dirty), version: this.version, loaded: this.loaded };
+  }
+
+  restore(s: RemoteFSSnapshot) {
+    this.files = new Map(s.files);
+    this.sessions = new Set(s.sessions);
+    this.dirty = new Set(s.dirty);
+    this.version = s.version;
+    this.loaded = s.loaded;
   }
 
   async read(name: string): Promise<string | null> {

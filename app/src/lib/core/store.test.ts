@@ -225,6 +225,18 @@ test('partial profile updates merge instead of replacing the file', async () => 
   assert.deepEqual(saved.history, before.history);
 });
 
+test('profile.json keeps only the most recent history events, so it stays under the server file limit', async () => {
+  const p = await store.readProfile();
+  const history = Array.from({ length: store.HISTORY_LIMIT + 250 }, (_, i) => ({ date: '2026-01-01', event: 'review', n: i }));
+  const saved = await store.writeProfile({ ...p, history });
+  assert.equal(saved.history.length, store.HISTORY_LIMIT);
+  assert.equal(saved.history[0].n, 250, 'the oldest events are dropped');
+  assert.equal(saved.history.at(-1).n, store.HISTORY_LIMIT + 249, 'the newest event is kept');
+  const onDisk = JSON.parse(await fs.readFile(path.join(tmp, 'profile.json'), 'utf8'));
+  assert.equal(onDisk.history.length, store.HISTORY_LIMIT);
+  await store.writeProfile({ ...saved, history: p.history }); // later tests start from the earlier history
+});
+
 test('heuristics catch common Turkish-L1 slips without false positives', () => {
   const fixes = heur.analyzeGrammar('i have 25 years. She work in a office. My wife work here. I listen music on the morning.').map((g) => g.after);
   for (const f of ['I am 25 years old', 'She works', 'My wife works', 'an office', 'listen to music', 'in the morning']) assert.ok(fixes.includes(f), `missing fix: ${f}`);

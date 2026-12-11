@@ -99,7 +99,17 @@ export async function readProfile() {
   return normalizeProfile(JSON.parse(raw));
 }
 
-const serialize = (profile) => JSON.stringify(profile, null, 2) + '\n';
+/**
+ * profile.json keeps the most recent history events only. The server refuses files over 1 MB, so an
+ * untrimmed history would end every save after months of daily use. Older days stay in sessions/*.md,
+ * which log every activity, review and quick play; the app itself only reads today's and recent events.
+ */
+export const HISTORY_LIMIT = 1000;
+
+const serialize = (profile) => {
+  if (Array.isArray(profile.history) && profile.history.length > HISTORY_LIMIT) profile.history = profile.history.slice(-HISTORY_LIMIT);
+  return JSON.stringify(profile, null, 2) + '\n';
+};
 
 export function writeProfile(input) {
   const errors = validateProfile(input);

@@ -2,6 +2,21 @@
 
 Notable changes to Seyyahname. Newest first; dates are YYYY-MM-DD.
 
+## 2026-12-11
+
+### App
+- Saving: when an operation or its save fails for a reason other than a version conflict (offline, server busy,
+  session expired, file too large), the in-memory coach files are rolled back to how they were before it. A retry
+  now applies the activity or review once instead of twice. The write path moved to `app/src/lib/core/mutator.ts`
+  (`RemoteFS` gained `snapshot()` / `restore()`).
+- `profile.json` keeps the latest 1,000 history events (`HISTORY_LIMIT` in `app/src/lib/core/store.ts`). An untrimmed
+  history would have reached the server's 1 MB file limit and blocked every save; older days remain in
+  `sessions/*.md`.
+- Tests for the rollback, conflict replay and history limit.
+
+### Docs
+- `PROJECT_HEALTH_AUDIT.md`: full project health audit (score 63/100) with a prioritised remediation plan.
+
 ## 2026-12-10
 
 ### Security

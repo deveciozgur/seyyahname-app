@@ -4,6 +4,7 @@
 
 import * as store from '@/lib/core/store';
 import { generateFeedback } from '@/lib/core/feedback';
+import { createMutator } from '@/lib/core/mutator';
 import { CSRF_HEADER, CSRF_VALUE, type AuthStatus, type ChatEvent, type ChatMessage, type ChatRequest, type FeedbackRequest, type FeedbackResponse, type VerifyResponse } from '@/lib/api-contract';
 import { ApiError, LOCKED_EVENT, RemoteFS, request } from '@/lib/remote-fs';
 
@@ -16,27 +17,9 @@ let aiReady = false;
 let loading: Promise<void> | null = null;
 const ready = () => (files.loaded ? Promise.resolve() : (loading ??= files.load().finally(() => (loading = null))));
 
-// One operation at a time: run it on the in-memory files, then save. If another device saved in the
-// meantime (409), reload the latest files and run the operation once more on top of them.
-let queue: Promise<unknown> = Promise.resolve();
-function mutate<T>(op: () => Promise<T>): Promise<T> {
-  const run = queue.then(async () => {
-    await ready();
-    try {
-      const result = await op();
-      await files.flush();
-      return result;
-    } catch (err) {
-      if (!(err instanceof ApiError && err.status === 409)) throw err;
-      await files.load();
-      const result = await op();
-      await files.flush();
-      return result;
-    }
-  });
-  queue = run.catch(() => {});
-  return run;
-}
+// One operation at a time, saved after it runs; a 409 reloads and replays it, any other failure rolls the
+// in-memory files back so a retry applies it once (lib/core/mutator.ts).
+const mutate = createMutator(files, ready, (err) => err instanceof ApiError && err.status === 409);
 
 const read = async <T>(op: () => Promise<T>): Promise<T> => {
   await ready();
