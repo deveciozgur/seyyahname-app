@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { CaretDown, ClipboardText, Coffee, Lifebuoy } from '@phosphor-icons/react';
 import { api } from '@/api';
 import DailyLoot from './DailyLoot';
@@ -9,6 +9,7 @@ import { THEMES } from '@/data/tasks-themes';
 import { BANDS, FUNCTIONS, LEVELS, MASTERY, SKILLS, bandLevel, nextBand } from '@/lib/cefr';
 import { tasksFor } from '@/data/tasks';
 import { readStored, writeStored } from '@/lib/useActivity';
+import { shieldOn } from '@/lib/core/motivation';
 import { SKILL_ICONS, Segmented, LevelBadge, Button, Skeleton } from './ui';
 import { fnLabel, skillLabel } from '@/lib/labels';
 import { FunctionSlots } from './Sidebar';
@@ -39,7 +40,7 @@ function DiagnosticStrip({ diagnostic, current, onPick }) {
       <p className="flex flex-1 items-start gap-2 text-sm text-ink-2">
         <ClipboardText size={18} className="mt-px shrink-0 text-amber" />
         <span>
-          <span className="font-medium text-ink">Placement {diagnostic.status === 'paused' ? 'paused' : 'in progress'}.</span> The first task you finish in each skill sets your starting level. {pending.length} {pending.length === 1 ? 'skill' : 'skills'} to go.
+          <span className="font-medium text-ink">Placement {diagnostic.status === 'paused' ? 'paused' : 'in progress'}.</span> The first task you finish in each skill is saved as your baseline. {pending.length} {pending.length === 1 ? 'skill' : 'skills'} to go.
         </span>
       </p>
       <div className="flex flex-wrap gap-1.5">
@@ -75,9 +76,12 @@ export default function Studio({ profile, onActivitySaved, refreshKey }) {
   }, [skill]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const interests = profile.interests ?? [];
-  const { level: taskLevel, tasks } = tasksFor(skill, level, interests);
+  // Tasks are ordered by the interests chosen when this skill and level opened. A toggle reorders the list the
+  // next time the skill or level changes, so it never swaps the task (or the recording, draft or feedback) in use.
+  const orderBy = useMemo(() => interests, [skill, level]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { level: taskLevel, tasks } = tasksFor(skill, level, orderBy);
   const mode = profile.gamification?.mode ?? 'normal';
-  const shield = (profile.gamification?.struggle_streak ?? 0) >= 2;
+  const shield = shieldOn(profile);
 
   // A failed save is rolled back (api.ts), so the controls still show the saved state; say so instead of failing silently.
   const [saveError, setSaveError] = useState('');
@@ -136,7 +140,7 @@ export default function Studio({ profile, onActivitySaved, refreshKey }) {
 
         <DailyLoot refreshKey={refreshKey} />
 
-        <div className="flex flex-wrap items-center gap-1.5" aria-label="Your interests">
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Your interests">
           <span className="mr-1 text-[13px] text-ink-3">My interests</span>
           {THEMES.map((t) => {
             const Icon = THEME_ICONS[t];
@@ -192,7 +196,7 @@ export default function Studio({ profile, onActivitySaved, refreshKey }) {
       {/* Low-Effort Mode puts quick play first; the full task stays below so no feedback is lost. */}
       {mode === 'low' && <QuickPlay profile={profile} reason={profile.gamification?.mode_reason} onSaved={(r) => onActivitySaved({ profile: r.profile })} onExit={() => changeMode('normal')} />}
       <div className={mode === 'low' ? 'opacity-70 transition-opacity hover:opacity-100' : ''}>
-        <Module key={`${skill}-${taskLevel}-${interests.join()}`} level={taskLevel} tasks={tasks} profile={profile} onActivitySaved={onActivitySaved} passedIds={passedIds} shield={shield} />
+        <Module key={`${skill}-${taskLevel}`} level={taskLevel} tasks={tasks} profile={profile} onActivitySaved={onActivitySaved} passedIds={passedIds} shield={shield} />
       </div>
     </div>
   );

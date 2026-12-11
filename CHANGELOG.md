@@ -4,6 +4,21 @@ Notable changes to Seyyahname. Newest first; dates are YYYY-MM-DD.
 
 ## 2026-12-11
 
+### Review fixes (from `ARCHITECTURE_REVIEW.md`)
+- Frustration Shield: writing and speaking now send their word target with the activity, so an answer under 40% of
+  it switches on Low-Effort Mode as the rulebook says (speaking: 30 words a minute over the target time). The
+  shield is one rule everywhere (`shieldOn`: two struggles in a row, or Low-Effort Mode for any reason).
+- A profile with `"diagnostic": {}` no longer breaks every save; the placement strip says it records a baseline.
+- Reading short answers match whole words: "8" no longer accepts "18", nor "3" "13 euros".
+- Polish ledger: resubmitting the same text on the same day no longer adds to a pattern's `Count`. A word that is
+  not due (already graded in another tab or device) is not graded again.
+- Toggling an interest no longer clears a draft, recording or feedback in progress; the new task order applies
+  when the skill or level changes.
+- Sign out other devices: the cut-off file is written atomically, and a damaged one signs everyone out instead of
+  reviving old sessions.
+- A server that is not set up answers with a generic message; the setting to fix goes to the server log (health
+  check included). The build removes `.env` files from `.next/standalone`, so secrets stay in the host settings.
+
 ### Follow-up
 - **Archive → Restore a backup**: pick one of the server's daily copies and confirm; the profile, vocabulary and
   polish ledger are put back (session logs stay), other devices reload, and the replaced files are kept as "Undo the

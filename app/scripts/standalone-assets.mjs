@@ -18,3 +18,12 @@ copy(path.join(app, 'public'), path.join(out, 'public'));
 copy(path.join(app, '.next', 'static'), path.join(out, '.next', 'static'));
 copy(path.resolve(app, '..', 'CLAUDE.md'), path.join(out, 'CLAUDE.md'));
 console.log('standalone-assets: public/, .next/static/ and CLAUDE.md copied into .next/standalone');
+
+// `next build` copies app/.env and app/.env.production into the standalone folder. Secrets belong in the host's
+// environment settings, not in a folder that gets copied around (rollback copies would bring old secrets back).
+for (const name of fs.readdirSync(out)) {
+  if (name === '.env' || name.startsWith('.env.')) {
+    fs.rmSync(path.join(out, name), { force: true });
+    console.warn(`standalone-assets: removed ${name} from .next/standalone; set these variables in the host environment`);
+  }
+}

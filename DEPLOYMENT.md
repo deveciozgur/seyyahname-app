@@ -34,7 +34,7 @@ The production build uses Webpack (`next build --webpack`). Turbopack's PostCSS 
 
 ## 2. Environment variables
 
-Open the panel's "Environment variables" section (or create `app/.env`; template: `app/.env.example`).
+Open the panel's "Environment variables" section (template: `app/.env.example`). Keep secrets there, not in an `app/.env` file: the build removes `.env` files from `.next/standalone`, so they would not reach the running server anyway.
 
 | Variable | Required | Description |
 |---|---|---|

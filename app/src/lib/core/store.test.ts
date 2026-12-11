@@ -130,6 +130,9 @@ test('reviews update vocabulary.md, srs_queue and today\'s session', async () =>
   const r = await store.reviewVocabulary('get up', 'good');
   assert.equal(r.entry.stage, '3d');
   assert.equal(r.entry.due, false);
+  const again = await store.reviewVocabulary('get up', 'good');
+  assert.equal(again.skipped, true, 'a word that is not due is not graded twice (another tab or device)');
+  assert.equal(again.entry.stage, '3d');
   const p = await readJson();
   assert.equal(p.srs_queue[0].interval, '3d');
   assert.equal(p.gamification.streak_days, 1);
@@ -192,6 +195,10 @@ test('error ledger: repeat resets streak; 3 later sessions of correct use resolv
   };
   const err = { category: 'Verb choice', before: 'I have 30 years', after: 'I am 30 years old', rule: 'age' };
   await write('i have 30 years', [err]);
+  const count = async () => (await store.readErrors()).active.find((e) => e.before === err.before)?.count;
+  const first = await count();
+  await write('i have 30 years', [err]);
+  assert.equal(await count(), first, 'resubmitting the same day does not count the pattern again');
   let r = await write('Hello. I am 30 years old.');
   assert.equal(r.credited.length, 0, 'the session with the pattern does not count');
   await nextDay();
@@ -290,4 +297,16 @@ test('strength-first and speaking rules', () => {
   assert.match(fb.strength, /because/);
   assert.ok(fb.grammar.every((g) => !['Capitalization', 'Punctuation'].includes(g.category)));
   assert.equal(fb.speaking.wpm, null);
+});
+
+test('an empty diagnostic object no longer breaks saving, and a short answer switches on Low-Effort Mode', async () => {
+  const file = path.join(tmp, 'profile.json');
+  const p = JSON.parse(await fs.readFile(file, 'utf8'));
+  p.diagnostic = {};
+  p.gamification.mode = 'normal';
+  p.gamification.struggle_streak = 0;
+  await fs.writeFile(file, JSON.stringify(p));
+  const r = await store.completeActivity({ skill: 'writing', level: 'A1', fn: 'evaluative', score: 90, taskId: 'w-diag', taskTitle: 'w-diag', response: 'I like it.', minWords: 25, errors: [] });
+  assert.equal(r.profile.diagnostic.stages.writing.status, 'completed');
+  assert.equal(r.profile.gamification.mode, 'low', 'an answer under 40% of the word target is a fatigue sign');
 });

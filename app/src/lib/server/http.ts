@@ -50,14 +50,22 @@ export function warnMissingConfig() {
   if (process.env.GEMINI_BASE_URL?.trim() && !env.geminiBaseUrl) console.warn('[seyyahname] GEMINI_BASE_URL is ignored: only https URLs or http on localhost are allowed, because the API key is sent there.');
 }
 
+let loggedProblem = '';
+
 /**
- * The routes answer 503 with the fix when the PIN is missing, or in production when the session secret is
- * missing or the PIN is the example value or shorter than 8 characters.
+ * The routes answer 503 when the PIN is missing, or in production when the session secret is missing or the PIN
+ * is the example value or shorter than 8 characters. The answer stays generic, because anyone can ask; the
+ * server log names the fix (once per problem).
  */
 export function assertConfigured() {
   warnMissingConfig();
   const problem = configProblem();
-  if (problem) throw new HttpError(problem, 503);
+  if (!problem) return;
+  if (problem !== loggedProblem) {
+    loggedProblem = problem;
+    console.error(`[seyyahname] not configured: ${problem}`);
+  }
+  throw new HttpError('The server is not set up yet. The server log says which setting to change.', 503);
 }
 
 export async function isAuthenticated(req: NextRequest) {

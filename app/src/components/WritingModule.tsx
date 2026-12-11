@@ -53,6 +53,8 @@ export default function WritingModule({ level, tasks, onActivitySaved, passedIds
         targetCanDo: task.targetCanDo,
         taskTitle: task.title,
         response: text,
+        // For the fatigue check: an answer under 40% of the word target switches on Low-Effort Mode (CLAUDE.md 1).
+        minWords: task.minWords,
         summary: `${fb.summary} (estimated ${fb.estimatedLevel}, ${words} words, ${fb.source} feedback)`,
         ...feedbackToActivity(fb),
       });

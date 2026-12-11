@@ -5,7 +5,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createStorage } from './storage.ts';
-import { createSessionToken, verifySessionToken } from './session.ts';
+import { createSessionToken, revokeAllTokens, verifySessionToken } from './session.ts';
 import { AI_PER_MINUTE, GLOBAL_MAX_FAILS, MAX_FAILS, WINDOW_MS, aiBusyMessage, clientIp, createAiQuota, createLimiter } from './rate-limit.ts';
 import { curriculumContext } from './coach-prompt.ts';
 import { GeminiError, chatContents, geminiMessage, generateFeedbackJson } from './gemini.ts';
@@ -323,4 +323,27 @@ test('the CSP runs scripts only with the nonce and loads nothing from other orig
   assert.doesNotMatch(prod, /unsafe-eval|script-src[^;]*unsafe-inline|https?:|\*/);
   for (const d of ["default-src 'self'", "connect-src 'self'", "img-src 'self' data: blob:", "object-src 'none'", "frame-ancestors 'none'", "base-uri 'self'"]) assert.ok(prod.includes(d), d);
   assert.match(contentSecurityPolicy(a, true), /'unsafe-eval'/);
+});
+
+test('sign-out-everywhere fails closed when its cut-off file is damaged', async (t) => {
+  const dir = await tmp();
+  const saved = { pin: process.env.APP_SECRET_PIN, secret: process.env.APP_SESSION_SECRET, data: process.env.DATA_DIR };
+  t.after(async () => {
+    for (const [k, v] of [['APP_SECRET_PIN', saved.pin], ['APP_SESSION_SECRET', saved.secret], ['DATA_DIR', saved.data]] as const) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+  Object.assign(process.env, { APP_SECRET_PIN: 'pin-1234', APP_SESSION_SECRET: 'secret', DATA_DIR: dir });
+  t.mock.method(console, 'error', () => {});
+  const { token } = await createSessionToken(Date.now() - 5000);
+  assert.equal(await verifySessionToken(token), true, 'no cut-off file: nothing is revoked');
+  await revokeAllTokens();
+  assert.equal(await verifySessionToken(token), false);
+  assert.deepEqual((await fs.readdir(dir)).filter((f) => f.endsWith('.tmp')), [], 'no temporary file is left');
+  const fresh = await createSessionToken(Date.now() + 2000);
+  assert.equal(await verifySessionToken(fresh.token), true);
+  await fs.writeFile(path.join(dir, '.sessions-valid-after'), '');
+  assert.equal(await verifySessionToken(fresh.token), false, 'a damaged file signs everyone out instead of reviving old tokens');
 });

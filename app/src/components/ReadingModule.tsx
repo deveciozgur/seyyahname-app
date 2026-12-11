@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { Check, ArrowBendDownRight, ArrowCounterClockwise, ArrowRight, Lightbulb } from '@phosphor-icons/react';
 import { MASTERY, normalize, usSpelling } from '@/lib/cefr';
 import { useActivity } from '@/lib/useActivity';
+import { hasPhrase } from '@/lib/core/util';
 import { Button, Panel, SaveReceipt, Score, TaskPicker, TaskTitle } from './ui';
 
 export function isCorrect(q, answer) {
@@ -12,8 +13,8 @@ export function isCorrect(q, answer) {
   if (q.type === 'mc') return Number(answer) === q.answer;
   if (q.type === 'yesno') return answer === q.answer;
   // British and US spellings both count (see usSpelling).
-  const a = ` ${usSpelling(normalize(answer))} `;
-  return q.accept.every((group) => group.some((opt) => a.includes(usSpelling(normalize(opt)))));
+  const a = usSpelling(normalize(answer));
+  return q.accept.every((group) => group.some((opt) => hasPhrase(a, usSpelling(normalize(opt)))));
 }
 
 const correctText = (q) => (q.type === 'mc' ? q.options[q.answer] : q.type === 'yesno' ? (q.answer === 'yes' ? 'Yes' : 'No') : q.accept.map((g) => g[0]).join(', '));

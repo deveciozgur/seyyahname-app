@@ -6,6 +6,7 @@ import { ArrowLeft, CheckCircle, Circle, CircleHalf, Lock, PenNib, Microphone, C
 import { api } from '@/api';
 import { BANDS, bandLevel } from '@/lib/cefr-data';
 import { bandStatus, curriculum, getBand, practiceTask, type SubBand } from '@/lib/core/curriculum';
+import { shieldOn } from '@/lib/core/motivation';
 import { Button, LevelBadge, Panel } from './ui';
 import WritingModule from './WritingModule';
 import SpeakingModule from './SpeakingModule';
@@ -261,7 +262,7 @@ export default function Roadmap({ profile, onActivitySaved, onRehearse, refreshK
           Focused practice · <span className="font-mono text-ink-2">{band.id}</span> · {PRACTICE_SKILLS[practice.skill]}
           {practice.task.grammarFocus && <> · target structure: {practice.task.grammarFocus}</>}
         </p>
-        <Module key={practice.task.id} level={bandLevel(band.id)} tasks={[practice.task]} onActivitySaved={onActivitySaved} passedIds={[]} shield={profile.gamification?.mode === 'low'} />
+        <Module key={practice.task.id} level={bandLevel(band.id)} tasks={[practice.task]} onActivitySaved={onActivitySaved} passedIds={[]} shield={shieldOn(profile)} />
       </div>
     );
   }

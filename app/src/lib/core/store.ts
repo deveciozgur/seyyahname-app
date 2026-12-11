@@ -305,6 +305,8 @@ export const reviewVocabulary = (original, gradeIn) =>
     const rows = await loadVocabulary();
     const row = rows.find((r) => r.original.toLowerCase() === String(original ?? '').toLowerCase());
     if (!row) throw Object.assign(new Error(`"${original}" is not in vocabulary.md`), { status: 404 });
+    // A word that is not due was already graded (another tab or device): grading it again would skip a step.
+    if (!isDue(row)) return { entry: { ...row, due: false }, profile: await readProfile(), motivation: { wins: [], points: 0 }, files: [], skipped: true };
     const from = row.stage;
     Object.assign(row, schedule(row, quality, today()));
     await writeAtomic(file('vocabulary.md'), renderVocabulary(rows));
@@ -396,7 +398,8 @@ async function logErrorsUnlocked(entries) {
     if (!e.before || !e.after) continue;
     const existing = active.find((r) => norm(r.before) === norm(e.before) || (sameCategory(r.category, e.category) && norm(r.after) === norm(e.after)));
     if (existing) {
-      existing.count += 1;
+      // One count per pattern per day: resubmitting the same text must not inflate it.
+      if (existing.lastSeen !== date) existing.count += 1;
       existing.lastSeen = date;
       existing.streak = 0;
       existing.lastCorrect = '';
@@ -627,6 +630,7 @@ function recordDiagnostic(profile, a) {
   const diag = profile.diagnostic;
   if (!diag || diag.status === 'completed') return;
   diag.status = 'in_progress';
+  diag.stages ??= {};
   const prev = diag.stages?.[a.skill];
   if (typeof prev !== 'object' || prev === null || prev.status !== 'completed') diag.stages[a.skill] = { status: 'completed', task_level: a.level, score: a.score, date: today() };
   if (SKILLS.every((s) => diag.stages[s]?.status === 'completed')) {

@@ -2,13 +2,17 @@
 // no version, no settings, no paths.
 //   GET → 200 {"ok": true} when the server is configured and the data folder is readable,
 //         503 {"ok": false} otherwise (the server log says why)
-import { configProblem } from '../../../lib/server/env.ts';
-import { NO_STORE, storage } from '../../../lib/server/http.ts';
+import { NO_STORE, assertConfigured, storage } from '../../../lib/server/http.ts';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
-  let ok = !configProblem();
+  let ok = true;
+  try {
+    assertConfigured(); // logs the setting to fix (once per problem)
+  } catch {
+    ok = false;
+  }
   if (ok) {
     try {
       await storage().bootstrap();

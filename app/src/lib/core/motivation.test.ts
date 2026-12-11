@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { onActivity, onQuickPlay, onReview } from './motivation.ts';
+import { onActivity, onQuickPlay, onReview, shieldOn } from './motivation.ts';
 import { normalizeProfile } from './schema.ts';
 import { diskFS } from './test-fs.ts';
 
@@ -126,4 +126,11 @@ test('activity returns wins; daily loot collects wins, words, Can-Dos and XP', a
 test('mode can be switched back to normal by the learner', async () => {
   assert.equal((await store.setMode('normal')).profile.gamification.mode, 'normal');
   await assert.rejects(store.setMode('turbo'), /mode must be/);
+});
+
+test('the shield is on after two struggles in a row or while Low-Effort Mode is on', () => {
+  assert.equal(shieldOn({ gamification: { struggle_streak: 1, mode: 'normal' } }), false);
+  assert.equal(shieldOn({ gamification: { struggle_streak: 2, mode: 'normal' } }), true);
+  assert.equal(shieldOn({ gamification: { struggle_streak: 0, mode: 'low' } }), true, 'fatigue opens the shield too');
+  assert.equal(shieldOn({}), false);
 });

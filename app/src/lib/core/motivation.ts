@@ -7,6 +7,12 @@ import { LEVELS } from '../cefr-data.ts';
 import { cap } from './util.ts';
 
 export const SHIELD_AFTER = 2; // consecutive struggles before hints and lighter formats kick in
+
+/**
+ * Whether the Frustration Shield is on (CLAUDE.md 1): after SHIELD_AFTER struggles in a row, or while Low-Effort
+ * Mode is on for any reason (fatigue included). The modules then open hints and choices and shorten targets.
+ */
+export const shieldOn = (profile) => (profile?.gamification?.struggle_streak ?? 0) >= SHIELD_AFTER || profile?.gamification?.mode === 'low';
 export const STRUGGLE_BELOW = 60; // a score under this counts as a struggle
 
 const CONNECTORS = /\b(because|so|but|however|although|then|also|and then|after that|first|finally)\b/i;

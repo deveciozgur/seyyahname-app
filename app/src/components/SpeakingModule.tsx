@@ -205,6 +205,8 @@ export default function SpeakingModule({ level, tasks, onActivitySaved, passedId
         targetCanDo: task.targetCanDo,
         taskTitle: task.title,
         response: transcript,
+        // Word target for the fatigue check: a slow 30 words a minute over the target time.
+        minWords: Math.round(targetSec / 2),
         summary: `${fb.summary} (estimated ${fb.estimatedLevel}; ${fb.speaking?.wordCount ?? 0} words in ${durationSec ?? '?'}s${fb.speaking?.wpm ? `, ${fb.speaking.wpm} wpm` : ''}; ${fb.source} feedback)`,
         ...feedbackToActivity(fb),
       });

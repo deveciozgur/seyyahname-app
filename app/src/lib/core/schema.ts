@@ -70,7 +70,8 @@ export function normalizeProfile(raw) {
     progress,
     stats: obj(p.stats, { activities_completed: 0, per_skill: {} }),
     metrics: obj(p.metrics),
-    diagnostic: p.diagnostic,
+    // An object with a `stages` object (the rulebook's example is an empty {}); anything else is dropped.
+    diagnostic: p.diagnostic && typeof p.diagnostic === 'object' && !Array.isArray(p.diagnostic) ? { ...p.diagnostic, stages: obj(p.diagnostic.stages) } : undefined,
     history: p.history,
   };
   for (const [k, v] of Object.entries(p)) if (!(k in out) && k !== 'user' && k !== 'motivation') out[k] = v;

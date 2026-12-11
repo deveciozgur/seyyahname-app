@@ -15,11 +15,24 @@ function key(): Uint8Array {
   return new Uint8Array(createHash('sha256').update(`${env.sessionSecret}:seyyahname:${env.pin}`).digest());
 }
 
-/** Unix seconds before which session and device tokens no longer count (0: none revoked). */
+/**
+ * Unix seconds before which session and device tokens no longer count (0: none revoked). Fails closed: a file
+ * that cannot be read or holds no number revokes every token (Infinity), so damage never revives old tokens.
+ * Only a missing file means "nothing revoked".
+ */
 async function validAfter(): Promise<number> {
-  const raw = await fs.readFile(path.join(env.dataDir, REVOKE_FILE), 'utf8').catch(() => '0');
+  let raw: string;
+  try {
+    raw = await fs.readFile(path.join(env.dataDir, REVOKE_FILE), 'utf8');
+  } catch (e) {
+    if (e?.code === 'ENOENT') return 0;
+    console.error(`[session] cannot read ${REVOKE_FILE}; every session is signed out until it is fixed:`, e?.message);
+    return Infinity;
+  }
   const n = Number.parseInt(raw, 10);
-  return Number.isFinite(n) ? n : 0;
+  if (Number.isFinite(n)) return n;
+  console.error(`[session] ${REVOKE_FILE} holds no number; every session is signed out until it is fixed`);
+  return Infinity;
 }
 
 /**
@@ -30,7 +43,11 @@ async function validAfter(): Promise<number> {
 export async function revokeAllTokens(now = Date.now()): Promise<number> {
   const cutoff = Math.floor(now / 1000) + 1;
   await fs.mkdir(env.dataDir, { recursive: true });
-  await fs.writeFile(path.join(env.dataDir, REVOKE_FILE), String(cutoff));
+  // Written to a temporary file and renamed, so a crash never leaves a half-written cut-off.
+  const file = path.join(env.dataDir, REVOKE_FILE);
+  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
+  await fs.writeFile(tmp, String(cutoff));
+  await fs.rename(tmp, file);
   return cutoff * 1000;
 }
 
