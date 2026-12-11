@@ -4,6 +4,7 @@
 import type { NextRequest } from 'next/server';
 import { NO_STORE, assertAuthenticated, handle, storage } from '../../../lib/server/http.ts';
 import { createZip } from '../../../lib/server/zip.ts';
+import { today } from '../../../lib/core/util.ts';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,7 +12,7 @@ export function GET(req: NextRequest) {
   return handle(async () => {
     await assertAuthenticated(req);
     const { files } = await storage().exportFiles();
-    const day = new Date().toLocaleDateString('sv-SE');
+    const day = today();
     const zip = createZip(files.map((f) => ({ name: `seyyahname-${day}/${f.name}`, content: f.content })));
     return new Response(new Uint8Array(zip), {
       headers: {

@@ -10,6 +10,7 @@
     "skipLibCheck": true,
     "strict": false,
     "noImplicitAny": false,
+    "strictNullChecks": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "noEmit": true,

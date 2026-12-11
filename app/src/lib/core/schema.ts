@@ -80,7 +80,7 @@ export function normalizeProfile(raw) {
 
 /** Validates the fields that are present (input from the API may be partial). */
 export function validateProfile(p) {
-  const errors = [];
+  const errors: string[] = [];
   for (const s of SKILLS) {
     if (p?.skills && !LEVELS.includes(p.skills[s])) errors.push(`skills.${s} must be one of ${LEVELS.join(', ')}`);
     if (p?.skill_bands && !BANDS.includes(p.skill_bands[s])) errors.push(`skill_bands.${s} must be one of ${BANDS.join(', ')}`);

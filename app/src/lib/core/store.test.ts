@@ -184,7 +184,7 @@ test('session file starts with a 5-line summary including CEFR bands', async () 
 });
 
 test('error ledger: repeat resets streak; 3 later sessions of correct use resolve the pattern', async () => {
-  const write = (response, errors = []) => store.completeActivity({ skill: 'writing', level: 'A1', fn: 'interactional', score: 50, taskId: 'w1', taskTitle: 'w1', response, errors });
+  const write = (response, errors: { category: string; before: string; after: string; rule: string }[] = []) => store.completeActivity({ skill: 'writing', level: 'A1', fn: 'interactional', score: 50, taskId: 'w1', taskTitle: 'w1', response, errors });
   const ledgerPath = path.join(tmp, 'error_ledger.md');
   const nextDay = async () => {
     const txt = await fs.readFile(ledgerPath, 'utf8');

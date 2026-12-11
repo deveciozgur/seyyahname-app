@@ -85,6 +85,29 @@ test('storage saves atomically with a version check, whitelist and backups', asy
   assert.equal((await fs.readdir(path.join(dir, 'backups'))).length, 1);
 });
 
+test('a daily backup can be restored, and the restore undone', async () => {
+  const dir = await tmp();
+  const s = createStorage(dir);
+  await s.read();
+  await s.save(0, { 'profile.json': '{"xp":1}' }); // the first save of the day copies the starting files
+  const day = (await fs.readdir(path.join(dir, 'backups')))[0];
+  await s.save(1, { 'profile.json': '{"xp":2}', 'sessions/2026-10-17.md': '# day' });
+  assert.deepEqual((await s.listBackups()).map((b) => b.id), [day]);
+
+  const r = await s.restoreBackup(day);
+  assert.equal(r.version, 3, 'the version goes up, so other devices reload');
+  const restored = await s.read();
+  assert.notEqual(JSON.parse(restored.files['profile.json']).xp, 2);
+  assert.deepEqual(restored.sessions, ['2026-10-17.md'], 'session logs stay');
+  assert.deepEqual((await s.listBackups()).map((b) => b.id), [day, 'before-restore']);
+
+  await s.restoreBackup('before-restore');
+  assert.equal(JSON.parse((await s.read()).files['profile.json']).xp, 2, 'undo brings back the replaced files');
+
+  await assert.rejects(s.restoreBackup('../..'), (e: any) => e.status === 400);
+  await assert.rejects(s.restoreBackup('2001-01-01'), (e: any) => e.status === 404);
+});
+
 test('concurrent saves are serialised: exactly one wins per version', async () => {
   const dir = await tmp();
   const a = createStorage(dir);

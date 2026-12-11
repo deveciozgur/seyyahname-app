@@ -8,7 +8,7 @@ export function wordDiff(before, after, { normalizeWord = (w) => w } = {}) {
   for (let i = n - 1; i >= 0; i--)
     for (let j = m - 1; j >= 0; j--) dp[i][j] = normalizeWord(a[i]) === normalizeWord(b[j]) ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
 
-  const out = [];
+  const out: { type: string; text: string }[] = [];
   const push = (type, text) => {
     const last = out[out.length - 1];
     if (last && last.type === type) last.text += ` ${text}`;

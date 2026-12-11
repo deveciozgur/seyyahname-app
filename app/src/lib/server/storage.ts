@@ -5,7 +5,9 @@
 //    lock file with an owner token), so a read never mixes files from two saves,
 //  - a version number rejects a save based on stale files (409), so two devices never overwrite each other,
 //  - the first save of a day copies the files and sessions/ to backups/YYYY-MM-DD/ (14 days are kept),
-//  - exportFiles() hands every coach file to the backup download (GET /api/backup), for a copy off the server.
+//  - exportFiles() hands every coach file to the backup download (GET /api/backup), for a copy off the server,
+//  - restoreBackup() puts a daily backup's three coach files back (Archive → Restore); the files it replaces go
+//    to backups/before-restore/ first, so a restore can itself be undone.
 // A missing data folder or file is recreated from the starting templates on first use.
 import { randomBytes } from 'node:crypto';
 import { constants } from 'node:fs';
@@ -13,9 +15,12 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { DATE_RE, SESSION_FILE_RE, STATE_FILES, type SaveResponse, type StateFile, type StatePayload } from '../api-contract.ts';
 import { TEMPLATES } from './templates.ts';
+import { today } from '../core/util.ts';
 
 export const MAX_FILE_BYTES = 1024 * 1024;
 const BACKUP_DAYS = 14;
+/** The files a restore replaced. Not a date, so the 14-day cleanup leaves it alone; each restore overwrites it. */
+export const UNDO_BACKUP = 'before-restore';
 const LOCK_STALE_MS = 15_000;
 const LOCK_TIMEOUT_MS = 10_000;
 
@@ -29,7 +34,6 @@ export class StorageError extends Error {
   }
 }
 
-const today = () => new Date().toLocaleDateString('sv-SE');
 const exists = (p: string) => fs.access(p).then(() => true, () => false);
 
 async function writeAtomic(file: string, content: string) {
@@ -196,6 +200,49 @@ export function createStorage(dir: string) {
         for (const name of STATE_FILES) files.push({ name, content: await fs.readFile(path.join(dir, name), 'utf8').catch(() => '') });
         for (const name of await sessionNames()) files.push({ name: `sessions/${name}`, content: await fs.readFile(path.join(dir, 'sessions', name), 'utf8') });
         return { version: await version(), files };
+      });
+    },
+
+    /** The backups that can be restored, newest first: the daily copies, then the files the last restore replaced. */
+    async listBackups(): Promise<{ id: string; savedAt: string }[]> {
+      await bootstrap();
+      const root = path.join(dir, 'backups');
+      const names = await fs.readdir(root).catch(() => [] as string[]);
+      const ids = [...names.filter((n) => DATE_RE.test(n)).sort().reverse(), ...names.filter((n) => n === UNDO_BACKUP)];
+      const out: { id: string; savedAt: string }[] = [];
+      for (const id of ids) {
+        const stat = await fs.stat(path.join(root, id, 'profile.json')).catch(() => null);
+        if (stat) out.push({ id, savedAt: stat.mtime.toISOString() });
+      }
+      return out;
+    },
+
+    /**
+     * Puts a backup's profile.json, vocabulary.md and error_ledger.md back. Session logs stay as they are: they
+     * record what happened and are not part of the learner's state. The current files are kept in
+     * backups/before-restore/ first, and the version goes up, so other open devices reload.
+     */
+    async restoreBackup(id: unknown): Promise<SaveResponse> {
+      if (typeof id !== 'string' || !(DATE_RE.test(id) || id === UNDO_BACKUP)) throw new StorageError('Unknown backup.', 400);
+      await bootstrap();
+      const source = path.join(dir, 'backups', id);
+      const files: Record<string, string> = {};
+      for (const name of STATE_FILES) {
+        const content = await fs.readFile(path.join(source, name), 'utf8').catch(() => null);
+        if (content === null) throw new StorageError(`The backup ${id} has no ${name}, so it cannot be restored.`, 404);
+        files[name] = content;
+      }
+      validate(files);
+      return exclusive(async () => {
+        const current = await version();
+        const undo = path.join(dir, 'backups', UNDO_BACKUP);
+        // The backup being restored may be the undo copy itself: its files are already read above.
+        await fs.rm(undo, { recursive: true, force: true });
+        await fs.mkdir(undo, { recursive: true });
+        for (const name of STATE_FILES) await fs.copyFile(path.join(dir, name), path.join(undo, name)).catch(() => {});
+        for (const [name, content] of Object.entries(files)) await writeAtomic(path.join(dir, name), content);
+        await writeAtomic(path.join(dir, '.version'), String(current + 1));
+        return { version: current + 1, saved: Object.keys(files) };
       });
     },
 

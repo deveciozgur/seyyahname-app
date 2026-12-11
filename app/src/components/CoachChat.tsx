@@ -95,7 +95,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
           signal: abort.current.signal,
           onText: (t) => {
             reply += t;
-            setMessages((ms) => [...ms.slice(0, -1), { role: 'assistant', content: ms.at(-1).content + t }]);
+            setMessages((ms) => [...ms.slice(0, -1), { role: 'assistant', content: ms.at(-1)!.content + t }]);
           },
         });
         setAnnouncement(reply ? `Coach: ${plainText(reply)}` : '');

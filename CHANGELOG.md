@@ -4,6 +4,16 @@ Notable changes to Seyyahname. Newest first; dates are YYYY-MM-DD.
 
 ## 2026-12-11
 
+### Follow-up
+- **Archive → Restore a backup**: pick one of the server's daily copies and confirm; the profile, vocabulary and
+  polish ledger are put back (session logs stay), other devices reload, and the replaced files are kept as "Undo the
+  last restore" (`GET`/`POST /api/restore`, `storage.restoreBackup`, with a test).
+- TypeScript `strictNullChecks` is on; about 260 places got explicit types (types only, no behavior change).
+- `completeActivity` is split into named steps (validation, sub-band progress, stats, metrics, placement); the
+  duplicated `today()` and `cap()` helpers are now one module (`app/src/lib/core/util.ts`).
+- `.github/dependabot.yml`: weekly grouped npm updates for `app/` and monthly GitHub Actions updates, as pull
+  requests that CI checks; nothing merges on its own.
+
 ### Security
 - AI cost brake: `/api/chat` and `/api/feedback` share a limit of 15 Gemini calls per minute and `AI_DAILY_LIMIT`
   (default 300) in any 24 hours, answered with 429 and `Retry-After`; Studio then uses offline feedback.

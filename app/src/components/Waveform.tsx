@@ -11,12 +11,12 @@ const GAP = 3; // px
  * Newest sound enters on the right; older bars fade as they move left.
  */
 export default function Waveform({ analyser, active, className = '' }) {
-  const canvasRef = useRef(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const ctx = canvas.getContext('2d');
+    const ctx = canvas.getContext('2d')!;
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const styles = getComputedStyle(document.documentElement);
     const ink = styles.getPropertyValue('--ink').trim() || '#1f2328';
@@ -64,7 +64,8 @@ export default function Waveform({ analyser, active, className = '' }) {
     ro.observe(canvas);
     resize();
 
-    const buf = analyser ? new Float32Array(analyser.fftSize) : null;
+    // Only read in tick, which runs only when animate (and so analyser) is set.
+    const buf = (analyser ? new Float32Array(analyser.fftSize) : null) as Float32Array;
     let raf = 0;
     let last = 0;
     const step = 45; // ms between samples

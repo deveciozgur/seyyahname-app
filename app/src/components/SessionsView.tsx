@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { DownloadSimple, FileText, SignOut } from '@phosphor-icons/react';
+import { ClockCounterClockwise, DownloadSimple, FileText, SignOut } from '@phosphor-icons/react';
 import { api } from '@/api';
 import { createMarkdown } from '@/lib/markdown';
 import { Panel, Skeleton } from './ui';
@@ -11,11 +11,102 @@ const marked = createMarkdown();
 
 const fmtDate = (d) => new Date(`${d}T12:00:00`).toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 
+const RESTORED_KEY = 'coach.restored';
+const backupLabel = (id: string) => (id === 'before-restore' ? 'Undo the last restore' : `Start of ${fmtDate(id)}`);
+
+/**
+ * Archive → Restore a backup. Puts a daily server backup of the profile, vocabulary and polish ledger back (session
+ * logs stay). Two steps: pick a day, then confirm. The page reloads afterwards, so every view shows the restored files.
+ */
+function RestoreBackup() {
+  const [backups, setBackups] = useState<{ id: string; savedAt: string }[] | null>(null);
+  const [choice, setChoice] = useState('');
+  const [state, setState] = useState<'idle' | 'confirm' | 'busy'>('idle');
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    // A restore reloads the page; say what happened once.
+    const done = sessionStorage.getItem(RESTORED_KEY);
+    if (done) {
+      sessionStorage.removeItem(RESTORED_KEY);
+      setMessage(`Restored: ${backupLabel(done)}. To go back, restore "Undo the last restore".`);
+    }
+    api
+      .backups()
+      .then((list) => {
+        setBackups(list);
+        setChoice(list[0]?.id ?? '');
+      })
+      .catch((e) => setError(e.message));
+  }, []);
+
+  async function restore() {
+    if (state !== 'confirm') {
+      setState('confirm');
+      return;
+    }
+    setState('busy');
+    setError(null);
+    try {
+      await api.restoreBackup(choice);
+      sessionStorage.setItem(RESTORED_KEY, choice);
+      window.location.reload();
+    } catch (e) {
+      setState('idle');
+      setError(e.message);
+    }
+  }
+
+  if (backups !== null && backups.length === 0) return null;
+  const blocked = !choice || state === 'busy';
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <label htmlFor="restore-choice" className="sr-only">
+        Backup to restore
+      </label>
+      <select
+        id="restore-choice"
+        value={choice}
+        onChange={(e) => {
+          setChoice(e.target.value);
+          setState('idle');
+        }}
+        disabled={backups === null || state === 'busy'}
+        className="h-9 rounded-full border border-line bg-transparent px-3 text-sm text-ink-2"
+      >
+        {backups === null ? <option value="">Loading backups…</option> : backups.map((b) => <option key={b.id} value={b.id}>{backupLabel(b.id)}</option>)}
+      </select>
+      <button
+        type="button"
+        onClick={restore}
+        disabled={blocked}
+        aria-describedby="restore-note"
+        className={`inline-flex h-9 items-center gap-2 rounded-full border px-4 text-sm font-medium transition-colors disabled:cursor-wait ${state === 'confirm' ? 'border-brick text-brick' : 'border-line text-ink-2 hover:border-ink-3 hover:text-ink'}`}
+      >
+        <ClockCounterClockwise size={16} /> {state === 'busy' ? 'Restoring…' : state === 'confirm' ? 'Yes, restore it' : 'Restore a backup'}
+      </button>
+      <span id="restore-note" className="text-[13px] text-ink-3" role="status">
+        {state === 'confirm'
+          ? 'This replaces your profile, vocabulary and polish ledger with that copy. Session logs stay. Click again to confirm.'
+          : state === 'busy'
+            ? 'Restoring the backup…'
+            : (message ?? 'The server keeps a copy from the start of each of the last 14 days.')}
+      </span>
+      {error && (
+        <p className="w-full text-sm text-brick" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export default function SessionsView({ refreshKey }) {
-  const [dates, setDates] = useState(null);
-  const [selected, setSelected] = useState(null);
-  const [content, setContent] = useState(null);
-  const [error, setError] = useState(null);
+  const [dates, setDates] = useState<string[] | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [content, setContent] = useState<Awaited<ReturnType<typeof api.session>> | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [signOut, setSignOut] = useState<'idle' | 'busy' | 'done'>('idle');
 
   async function signOutOthers() {
@@ -66,6 +157,7 @@ export default function SessionsView({ refreshKey }) {
             Your profile, vocabulary, polish ledger and every session file in one .zip. Keep a copy somewhere safe.
           </span>
         </div>
+        <RestoreBackup />
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <button
             type="button"

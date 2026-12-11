@@ -38,7 +38,7 @@ export function FunctionSlots({ profile, skill, size = 'sm' }) {
 
 /** Words due now and the Vault Confidence Index (see lib/vault.ts). */
 function useVault(refreshKey) {
-  const [stats, setStats] = useState(null);
+  const [stats, setStats] = useState<{ total: number; due: number; mastered: number; confidence: number | null } | null>(null);
   useEffect(() => {
     api
       .vocabulary()

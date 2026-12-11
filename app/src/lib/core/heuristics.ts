@@ -161,7 +161,7 @@ export function ipaFor(fragment) {
 
 /** Words from the learner's own text that Turkish speakers often mispronounce. */
 export function pronunciationWatch(text, limit = 6) {
-  const out = [];
+  const out: { word: string; ipa: string; tip: string }[] = [];
   for (const w of new Set(words(text))) {
     if (IPA_TIPS[w]) out.push({ word: w, ipa: IPA_TIPS[w][0], tip: IPA_TIPS[w][1] });
     if (out.length >= limit) break;
@@ -170,7 +170,7 @@ export function pronunciationWatch(text, limit = 6) {
 }
 
 export function analyzeGrammar(text) {
-  const issues = [];
+  const issues: { before: string; after: string; rule: string; category: string; context: string }[] = [];
   const seen = new Set();
   for (const [re, repl, category, rule] of GRAMMAR_RULES) {
     re.lastIndex = 0;
@@ -208,7 +208,7 @@ function snippet(text, index, len) {
 export function suggestUpgrades(text, learnerLevel) {
   const li = LEVELS.indexOf(learnerLevel);
   const lower = text.toLowerCase();
-  const out = [];
+  const out: { original: string; upgrade: string; level: string; example: string; stretch: string; ipa: string }[] = [];
   for (const [word, options] of Object.entries(UPGRADES)) {
     if (!new RegExp(`\\b${word.replace(/ /g, '\\s+')}\\b`).test(lower)) continue;
     // pick the first option above the learner's level, but at most two levels up (i+1/i+2)
@@ -232,7 +232,7 @@ export function analyzeTone(text, task: any = {}) {
   const avgLen = ss.length ? ws.length / ss.length : 0;
   const register = formal.length > informal.length + 1 ? 'formal' : informal.length > 0 || contractions > 2 ? 'informal' : 'neutral';
 
-  const notes = [];
+  const notes: string[] = [];
   if (task.register && task.register !== register) notes.push(`The task asks for a ${task.register} register, but your text reads as ${register}.`);
   if (usedConnectors.length <= 1 && ss.length > 2) notes.push('Link your ideas with connectors: and, but, because, so, then.');
   else if (usedConnectors.length) notes.push(`Connectors used: ${usedConnectors.join(', ')}.`);
@@ -311,7 +311,7 @@ const quote = (s) => {
 
 /** Up to three concrete, true strengths found in the learner text. The first is the headline. */
 export function findStrengths(text, grammar, task: any = {}) {
-  const out = [];
+  const out: string[] = [];
   const cats = new Set(grammar.map((g) => g.category));
   const lower = text.toLowerCase();
   const conn = PRAISE_CONNECTORS.find((c) => new RegExp(`\\b${c}\\b`, 'i').test(lower));

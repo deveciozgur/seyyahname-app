@@ -93,7 +93,7 @@ export function applyEvidence(profile, ev: Evidence) {
   let targets: CanDo[];
   if (Array.isArray(ev.canDoIds)) {
     // Feedback-confirmed only: the AI named what the answer demonstrated.
-    targets = open.filter((c) => ev.canDoIds.includes(c.id));
+    targets = open.filter((c) => ev.canDoIds!.includes(c.id));
   } else if (ev.targetCanDo) {
     targets = open.filter((c) => c.id === ev.targetCanDo);
   } else {
@@ -141,7 +141,7 @@ export function practiceTask(bandId: string, kind: 'scenario' | 'grammar', id: s
   const band = getBand(bandId);
   if (!band) return null;
   const level = bandLevel(bandId);
-  const words = { A1: [25, 60], A2: [40, 90], B1: [80, 150], B2: [120, 200], C1: [150, 250], C2: [180, 300] }[level];
+  const words = ({ A1: [25, 60], A2: [40, 90], B1: [80, 150], B2: [120, 200], C1: [150, 250], C2: [180, 300] } as Record<string, number[]>)[level];
   const seconds = { A1: 45, A2: 60, B1: 90, B2: 120, C1: 150, C2: 180 }[level];
   if (kind === 'scenario') {
     const s = band.speaking_scenarios.find((x) => x.id === id);

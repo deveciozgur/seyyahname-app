@@ -17,15 +17,15 @@ function useRecorder({ lang }) {
   const [finalText, setFinalText] = useState('');
   const [interim, setInterim] = useState('');
   const [elapsed, setElapsed] = useState(0);
-  const [audioUrl, setAudioUrl] = useState(null);
-  const [analyser, setAnalyser] = useState(null);
-  const [error, setError] = useState(null);
-  const rec = useRef(null);
-  const media = useRef(null);
-  const audioCtx = useRef(null);
+  const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const [analyser, setAnalyser] = useState<AnalyserNode | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const rec = useRef<any>(null);
+  const media = useRef<MediaRecorder | null>(null);
+  const audioCtx = useRef<AudioContext | null>(null);
   const active = useRef(false);
   const startedAt = useRef(0);
-  const timer = useRef(null);
+  const timer = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
   const mounted = useRef(true);
   // The latest recording URL, revoked when it is replaced and on unmount (blob URLs hold the audio in memory).
   const urlRef = useRef<string | null>(null);
@@ -68,7 +68,7 @@ function useRecorder({ lang }) {
       setAnalyser(node);
 
       const mr = new MediaRecorder(stream);
-      const chunks = [];
+      const chunks: Blob[] = [];
       mr.ondataavailable = (e) => e.data.size && chunks.push(e.data);
       mr.onstop = () => {
         stream.getTracks().forEach((t) => t.stop());
@@ -150,14 +150,14 @@ function useRecorder({ lang }) {
 }
 
 function Playback({ url }) {
-  const audio = useRef(null);
+  const audio = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
   return (
     <div className="flex items-center gap-3">
       <audio ref={audio} src={url} onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)} onEnded={() => setPlaying(false)} onPause={() => setPlaying(false)} onPlay={() => setPlaying(true)} />
       <button
-        onClick={() => (playing ? audio.current.pause() : audio.current.play())}
+        onClick={() => (playing ? audio.current!.pause() : audio.current!.play())}
         className="grid size-9 place-items-center rounded-full border border-line-strong text-ink transition-colors hover:border-ink"
         aria-label={playing ? 'Pause your recording' : 'Play your recording'}
       >

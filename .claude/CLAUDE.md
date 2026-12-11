@@ -32,8 +32,9 @@ here instead; this file is read by Claude Code only.
 - `npm test`: Node's test runner over `src/lib/core/*.test.ts` and `src/lib/server/*.test.ts`, with
   `scripts/test-hooks.mjs` mapping `next/server` for Node. Node cannot resolve the `@/` alias, so route files,
   `proxy.ts` and everything under `src/lib` import with relative `.ts` paths (`routes.test.ts` calls the handlers).
-- `npm run typecheck`: `tsc --noEmit`. `noUnusedLocals` and `noUnusedParameters` are on and act as the lint gate
-  (there is no ESLint config).
+- `npm run typecheck`: `tsc --noEmit`. `strictNullChecks`, `noUnusedLocals` and `noUnusedParameters` are on and act
+  as the lint gate (there is no ESLint config). `strict` and `noImplicitAny` stay off: much of the profile data is
+  loosely typed.
 - Environment: `APP_SECRET_PIN`, `APP_SESSION_SECRET`, `SESSION_DAYS`, `DATA_DIR`, `GEMINI_API_KEY`, `GEMINI_MODEL`,
   `GEMINI_BASE_URL`, `COACH_RULES_FILE`, `TRUST_PROXY`, `AI_DAILY_LIMIT`, `UNLOCK_DIGIT_BOXES`, `PORT`, and `SITE_URL` (read at runtime; defaults to
   `https://app.seyyahname.com` in production). See `app/.env.example`; never commit a real `.env`.

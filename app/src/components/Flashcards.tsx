@@ -50,8 +50,8 @@ export default function Flashcards({ onReviewed }: { onReviewed?: (r: { profile:
   async function grade(q: number) {
     setSaving(q);
     try {
-      const r = await api.reviewVocabulary(cards[i].original, q);
-      setResults((rs) => [...rs, { word: cards[i].original, q, stage: r.entry.stage }]);
+      const r = await api.reviewVocabulary(cards![i].original, q);
+      setResults((rs) => [...rs, { word: cards![i].original, q, stage: r.entry.stage }]);
       onReviewed?.(r);
       setRevealed(false);
       setI((n) => n + 1);
@@ -132,7 +132,7 @@ export default function Flashcards({ onReviewed }: { onReviewed?: (r: { profile:
                     >
                       <span className="text-2xl leading-none font-semibold tabular-nums">{q}</span>
                       <span className="text-[12px] font-medium">{label}</span>
-                      <span className="font-mono text-[12px] text-ink-3">{stageLabel(card.preview?.[q])}</span>
+                      <span className="font-mono text-[12px] text-ink-3">{stageLabel(card.preview?.[q] ?? '')}</span>
                     </button>
                   ))}
                 </div>

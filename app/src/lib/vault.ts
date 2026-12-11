@@ -7,7 +7,8 @@ export interface VaultRow {
   mastered?: string;
 }
 
-export const todayISO = () => new Date().toLocaleDateString('sv-SE');
+import { today as todayISO } from './core/util';
+export { todayISO };
 
 /**
  * Vault Confidence Index (0-100): the average memory strength of all words.

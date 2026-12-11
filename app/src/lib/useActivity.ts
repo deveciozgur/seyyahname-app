@@ -3,8 +3,8 @@ import { api } from '@/api';
 
 /** Saves a finished activity once and exposes the save receipt. */
 export function useActivity(onActivitySaved) {
-  const [result, setResult] = useState(null);
-  const [error, setError] = useState(null);
+  const [result, setResult] = useState<any>(null);
+  const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   async function save(payload) {

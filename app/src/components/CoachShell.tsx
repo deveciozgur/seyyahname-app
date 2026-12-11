@@ -284,7 +284,7 @@ function Frame({ children }: { children: React.ReactNode }) {
   const wide = useWide();
   // Actions only: the frame does not re-render while a chat reply streams.
   const chat = useChatActions();
-  const [profile, setProfile] = useState(null);
+  const [profile, setProfile] = useState<any>(null);
   const [llm, setLlm] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);

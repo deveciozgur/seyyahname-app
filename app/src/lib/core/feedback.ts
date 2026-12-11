@@ -60,7 +60,7 @@ const FEEDBACK_SCHEMA = {
   },
 };
 
-function buildPrompt({ mode, text, level, task, profile, topErrors, canDos = [] }) {
+function buildPrompt({ mode, text, level, task, profile, topErrors, canDos = [] as { id: string; text: string }[] }) {
   return [
     `<learner_profile>\n${JSON.stringify({ skill_bands: profile.skill_bands, overall: profile.sub_band, target: profile.target_cefr, interests: profile.interests, weaknesses: profile.metrics?.weaknesses ?? [] })}\n</learner_profile>`,
     topErrors.length ? `<recurring_errors>\n${topErrors.map((e) => `- [${e.category}] "${e.before}" → "${e.after}" (×${e.count})`).join('\n')}\n</recurring_errors>` : '',
@@ -99,7 +99,7 @@ export function toGeminiSchema(schema: any): any {
   const out: any = {};
   for (const [k, v] of Object.entries(schema)) {
     if (k === 'additionalProperties') continue;
-    out[k] = k === 'type' && typeof v === 'string' ? v.toUpperCase() : k === 'properties' ? Object.fromEntries(Object.entries(v).map(([pk, pv]) => [pk, toGeminiSchema(pv)])) : toGeminiSchema(v);
+    out[k] = k === 'type' && typeof v === 'string' ? v.toUpperCase() : k === 'properties' ? Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([pk, pv]) => [pk, toGeminiSchema(pv)])) : toGeminiSchema(v);
   }
   return out;
 }

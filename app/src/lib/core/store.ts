@@ -19,6 +19,7 @@ import { normalizeProfile, overallBand, validateProfile } from './schema.ts';
 import { addDays, intervalDays, preview, schedule, toQuality } from './srs.ts';
 import { applyEvidence, curriculumState, maxBand } from './curriculum.ts';
 import { isCapitalization } from './spelling.ts';
+import { cap, clock, today } from './util.ts';
 import { BANDS, FUNCTIONS, FUNCTION_INFO, LEVELS, SKILLS, bandLevel, nextBand } from '../cefr-data.ts';
 
 export { LEVELS, SKILLS, addDays };
@@ -67,18 +68,16 @@ async function writeAtomic(target: string, content: string) {
   await storage().write(target, content);
 }
 
+function readText(target: string): Promise<string>;
+function readText(target: string, fallback: string): Promise<string>;
+function readText(target: string, fallback: string | null): Promise<string | null>;
 async function readText(target: string, fallback: string | null = '') {
   const text = await storage().read(target);
   return text ?? fallback;
 }
 
 // ---------- dates ----------
-const pad = (n) => String(n).padStart(2, '0');
-export function today(d = new Date()) {
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
-const clock = (d = new Date()) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+export { today };
 const norm = (s) => String(s ?? '').toLowerCase().replace(/[^\p{L}\p{N}\s']/gu, '').replace(/\s+/g, ' ').trim();
 /** Ledger categories match exactly, except that the old British "Capitalisation" equals "Capitalization". */
 const sameCategory = (a, b) => a === b || (isCapitalization(a) && isCapitalization(b));
@@ -272,7 +271,7 @@ function toVocabRow(e) {
 async function appendVocabularyUnlocked(entries) {
   const rows = await loadVocabulary();
   const seen = new Set(rows.map((r) => r.original.toLowerCase()));
-  const added = [];
+  const added: ReturnType<typeof toVocabRow>[] = [];
   for (const e of entries) {
     const row = toVocabRow(e);
     if (!row.original || seen.has(row.original.toLowerCase())) continue;
@@ -349,6 +348,8 @@ const activeTable = (md) => locateTable(md, ACTIVE_HEADING, ACTIVE_SCHEMA, ['bef
 const resolvedTable = (md) => locateTable(md, RESOLVED_HEADING, RESOLVED_SCHEMA, ['before', 'resolvedOn']);
 
 /** The tables each Markdown coach file is read from, for the write guard in writeAtomic. */
+type LedgerRow = { id: string; category: string; before: string; after: string; rule: string; count: number; firstSeen: string; lastSeen: string; streak: number; lastCorrect: string };
+
 const TABLE_FILES = {
   'vocabulary.md': (md) => [vocabTable(md)],
   'error_ledger.md': (md) => [activeTable(md), resolvedTable(md)],
@@ -390,7 +391,7 @@ async function logErrorsUnlocked(entries) {
   const { active, resolved } = ledger;
   let nextId = Math.max(0, ...[...active, ...resolved].map((r) => Number(r.id) || 0)) + 1;
   const date = today();
-  const logged = [];
+  const logged: (LedgerRow & { repeated: boolean })[] = [];
   for (const e of entries) {
     if (!e.before || !e.after) continue;
     const existing = active.find((r) => norm(r.before) === norm(e.before) || (sameCategory(r.category, e.category) && norm(r.after) === norm(e.after)));
@@ -426,8 +427,8 @@ async function creditCorrectUseUnlocked(response, skipIds) {
   if (!response?.trim()) return { credited: [], resolvedNow: [] };
   const ledger = await readErrors();
   const date = today();
-  const credited = [];
-  const resolvedNow = [];
+  const credited: LedgerRow[] = [];
+  const resolvedNow: LedgerRow[] = [];
   for (const e of ledger.active) {
     // The session where the pattern happened never counts; later sessions count once each.
     if (skipIds.has(e.id) || e.lastCorrect === date || e.lastSeen === date) continue;
@@ -468,7 +469,7 @@ const missingFunctions = (profile, skill) => {
 export function nextMilestone(profile, active) {
   const candidates = SKILLS.filter((s) => profile.skill_bands[s] !== BANDS[BANDS.length - 1]).map((s) => ({ s, missing: missingFunctions(profile, s) }));
   candidates.sort((a, b) => a.missing.length - b.missing.length);
-  const parts = [];
+  const parts: string[] = [];
   const top = active[0];
   if (top) parts.push(`polish "${top.category}" (${top.before} → ${top.after})`);
   const c = candidates[0];
@@ -533,7 +534,7 @@ async function writeSessionUnlocked(entryMd, profile) {
 }
 
 // ---------- activity completion ----------
-function sessionEntry(a, outcome, loggedErrors, addedWords, credit, canDo, cur = null) {
+function sessionEntry(a, outcome, loggedErrors, addedWords, credit, canDo, cur: ReturnType<typeof applyEvidence> | null = null) {
   const lines = [`### ${clock()} ${cap(a.skill)} (${a.level}${a.fn ? `, ${FUNCTION_INFO[a.fn].label}` : ''}), ${a.score}%`, `- **Task:** ${a.taskTitle}`];
   if (a.summary) lines.push(`- **Summary:** ${a.summary}`);
   if (a.response) lines.push(`- **Response:** ${String(a.response).replace(/\s+/g, ' ').slice(0, 600)}`);
@@ -549,60 +550,112 @@ function sessionEntry(a, outcome, loggedErrors, addedWords, credit, canDo, cur =
   return lines.join('\n');
 }
 
+type Change = { skill: string; from: string; to: string };
+
+function assertActivity(a) {
+  if (!SKILLS.includes(a.skill)) throw Object.assign(new Error('Unknown skill'), { status: 400 });
+  if (!LEVELS.includes(a.level)) throw Object.assign(new Error('Unknown level'), { status: 400 });
+  if (a.fn && !FUNCTIONS.includes(a.fn)) throw Object.assign(new Error('Unknown function'), { status: 400 });
+}
+
+/**
+ * Sub-band progress (CLAUDE.md 3.D): one distinct passed task per function at the skill's current level; with all
+ * three functions the skill moves up one sub-band. Returns what changed and the outcome line for the session log.
+ */
+function applySubBandProgress(profile, a, taskId: string) {
+  const { score } = a;
+  const band = profile.skill_bands[a.skill];
+  const current = bandLevel(band);
+  const passed = score >= MASTERY_THRESHOLD;
+
+  profile.progress[a.skill] ??= {};
+  const prog = (profile.progress[a.skill][band] ??= { transactional: null, interactional: null, evaluative: null, passed: [] });
+  if (passed && !prog.passed.includes(taskId) && a.level === current) prog.passed.push(taskId);
+  let slotFilled = false;
+  if (passed && a.fn && a.level === current && !prog[a.fn] && !usedAtLevel(profile, a.skill, current).has(taskId)) {
+    prog[a.fn] = taskId;
+    slotFilled = true;
+  }
+
+  let bandChange: Change | null = null;
+  let levelChange: Change | null = null;
+  let outcome: string;
+  const filled = FUNCTIONS.filter((f) => prog[f]);
+  if (filled.length === FUNCTIONS.length && band !== BANDS[BANDS.length - 1]) {
+    const to = nextBand(band);
+    bandChange = { skill: a.skill, from: band, to };
+    if (bandLevel(to) !== current) levelChange = { skill: a.skill, from: current, to: bandLevel(to) };
+    profile.skill_bands[a.skill] = to;
+    outcome = `${cap(a.skill)} ${band} → ${to} (Transactional, Interactional and Evaluative tasks at ${MASTERY_THRESHOLD}%+)`;
+  } else if (!passed) {
+    outcome = `building toward ${MASTERY_THRESHOLD}%: one more round with the polish points above, then this task counts`;
+  } else if (a.level !== current) {
+    outcome = LEVELS.indexOf(a.level) > LEVELS.indexOf(current) ? `${MASTERY_THRESHOLD}%+ above your level, noted; sub-band steps use ${current} tasks` : `review task below your level (${current})`;
+  } else if (slotFilled) {
+    outcome = `${FUNCTION_INFO[a.fn].label} task cleared at ${band} (${filled.length}/3)`;
+  } else {
+    const missing = FUNCTIONS.filter((f) => !prog[f]).map((f) => FUNCTION_INFO[f].label);
+    outcome = `well done; for ${nextBand(band)} you still need ${missing.join(' and ')} ${current} task${missing.length === 1 ? '' : 's'} (a different task each)`;
+  }
+  return { band, current, slotFilled, bandChange, levelChange, outcome };
+}
+
+/** Activity count and the per-skill running average. */
+function recordStats(profile, skill: string, score: number) {
+  const stats = profile.stats;
+  stats.per_skill ??= {};
+  stats.activities_completed = (stats.activities_completed ?? 0) + 1;
+  stats.last_activity = new Date().toISOString();
+  const ps = (stats.per_skill[skill] ??= { attempts: 0, average_score: 0, last_score: null });
+  ps.average_score = Math.round((ps.average_score * ps.attempts + score) / (ps.attempts + 1));
+  ps.attempts += 1;
+  ps.last_score = score;
+}
+
+/** Vocabulary estimate, top weaknesses (by active ledger count), strengths (90%+ averages) and the next milestone. */
+function recordMetrics(profile, addedWords: number, active) {
+  profile.metrics.vocabulary_size_estimate = (profile.metrics.vocabulary_size_estimate ?? 0) + addedWords;
+  const byCat: Record<string, number> = {};
+  for (const e of active) byCat[e.category] = (byCat[e.category] ?? 0) + e.count;
+  profile.metrics.weaknesses = Object.entries(byCat).sort((x, y) => y[1] - x[1]).slice(0, 5).map(([c]) => c);
+  profile.metrics.strengths = SKILLS.filter((s) => (profile.stats.per_skill[s]?.average_score ?? 0) >= 90).map((s) => `${s} (${profile.skill_bands[s]})`);
+  profile.metrics.next_milestone = nextMilestone(profile, active);
+}
+
+/** Placement: the first finished task per skill records the baseline; with all four the diagnostic completes. */
+function recordDiagnostic(profile, a) {
+  const diag = profile.diagnostic;
+  if (!diag || diag.status === 'completed') return;
+  diag.status = 'in_progress';
+  const prev = diag.stages?.[a.skill];
+  if (typeof prev !== 'object' || prev === null || prev.status !== 'completed') diag.stages[a.skill] = { status: 'completed', task_level: a.level, score: a.score, date: today() };
+  if (SKILLS.every((s) => diag.stages[s]?.status === 'completed')) {
+    diag.status = 'completed';
+    diag.completed_at = today();
+    diag.result = { ...profile.skill_bands, overall: profile.sub_band };
+  }
+}
+
 /**
  * Applies a finished activity to every state file:
  * profile.json (bands, can-dos, progress, gamification, stats, diagnostic, history, srs_queue),
  * vocabulary.md, error_ledger.md, sessions/<today>.md.
  */
-export const completeActivity = (a) =>
+export const completeActivity = (input) =>
   exclusive(async () => {
-    if (!SKILLS.includes(a.skill)) throw Object.assign(new Error('Unknown skill'), { status: 400 });
-    if (!LEVELS.includes(a.level)) throw Object.assign(new Error('Unknown level'), { status: 400 });
-    if (a.fn && !FUNCTIONS.includes(a.fn)) throw Object.assign(new Error('Unknown function'), { status: 400 });
-    const score = Math.max(0, Math.min(100, Math.round(Number(a.score) || 0)));
-    const taskId = String(a.taskId ?? a.taskTitle ?? 'task');
-    a = { ...a, score };
+    assertActivity(input);
+    const score = Math.max(0, Math.min(100, Math.round(Number(input.score) || 0)));
+    const taskId = String(input.taskId ?? input.taskTitle ?? 'task');
+    const a = { ...input, score };
 
     const loggedErrors = a.errors?.length ? await logErrorsUnlocked(a.errors) : [];
     const credit = await creditCorrectUseUnlocked(a.response, new Set(loggedErrors.map((e) => e.id)));
     const { added: addedWords, rows: vocabRows } = a.vocabulary?.length ? await appendVocabularyUnlocked(a.vocabulary) : { added: [], rows: await loadVocabulary() };
 
     const profile = await readProfile();
-    const band = profile.skill_bands[a.skill];
-    const current = bandLevel(band);
-    const passed = score >= MASTERY_THRESHOLD;
-
-
-    // Sub-band progress: one distinct passed task per function at the skill's current level.
-    profile.progress[a.skill] ??= {};
-    const prog = (profile.progress[a.skill][band] ??= { transactional: null, interactional: null, evaluative: null, passed: [] });
-    if (passed && !prog.passed.includes(taskId) && a.level === current) prog.passed.push(taskId);
-    let slotFilled = false;
-    if (passed && a.fn && a.level === current && !prog[a.fn] && !usedAtLevel(profile, a.skill, current).has(taskId)) {
-      prog[a.fn] = taskId;
-      slotFilled = true;
-    }
-
-    let bandChange = null;
-    let levelChange = null;
-    let outcome;
-    const filled = FUNCTIONS.filter((f) => prog[f]);
-    if (filled.length === FUNCTIONS.length && band !== BANDS[BANDS.length - 1]) {
-      const to = nextBand(band);
-      bandChange = { skill: a.skill, from: band, to };
-      if (bandLevel(to) !== current) levelChange = { skill: a.skill, from: current, to: bandLevel(to) };
-      profile.skill_bands[a.skill] = to;
-      outcome = `${cap(a.skill)} ${band} → ${to} (Transactional, Interactional and Evaluative tasks at ${MASTERY_THRESHOLD}%+)`;
-    } else if (!passed) {
-      outcome = `building toward ${MASTERY_THRESHOLD}%: one more round with the polish points above, then this task counts`;
-    } else if (a.level !== current) {
-      outcome = LEVELS.indexOf(a.level) > LEVELS.indexOf(current) ? `${MASTERY_THRESHOLD}%+ above your level, noted; sub-band steps use ${current} tasks` : `review task below your level (${current})`;
-    } else if (slotFilled) {
-      outcome = `${FUNCTION_INFO[a.fn].label} task cleared at ${band} (${filled.length}/3)`;
-    } else {
-      const missing = FUNCTIONS.filter((f) => !prog[f]).map((f) => FUNCTION_INFO[f].label);
-      outcome = `well done; for ${nextBand(band)} you still need ${missing.join(' and ')} ${current} task${missing.length === 1 ? '' : 's'} (a different task each)`;
-    }
+    const step = applySubBandProgress(profile, a, taskId);
+    const { band, current, slotFilled, bandChange, levelChange } = step;
+    let { outcome } = step;
     syncLevels(profile);
 
     // Curriculum Can-Dos: speaking/writing evidence confirmed by the Triple-Layer feedback (3 = mastered).
@@ -611,39 +664,10 @@ export const completeActivity = (a) =>
     if (cur.levelUp) outcome += `; curriculum ${cur.levelUp.from} → ${cur.levelUp.to} (all Can-Dos mastered)`;
     syncLevels(profile);
 
-    // stats
-    const stats = profile.stats;
-    stats.per_skill ??= {};
-    stats.activities_completed = (stats.activities_completed ?? 0) + 1;
-    stats.last_activity = new Date().toISOString();
-    const ps = (stats.per_skill[a.skill] ??= { attempts: 0, average_score: 0, last_score: null });
-    ps.average_score = Math.round((ps.average_score * ps.attempts + score) / (ps.attempts + 1));
-    ps.attempts += 1;
-    ps.last_score = score;
+    recordStats(profile, a.skill, score);
+    recordMetrics(profile, addedWords.length, (await readErrors()).active);
+    recordDiagnostic(profile, a);
 
-    // metrics
-    profile.metrics.vocabulary_size_estimate = (profile.metrics.vocabulary_size_estimate ?? 0) + addedWords.length;
-    const { active } = await readErrors();
-    const byCat: Record<string, number> = {};
-    for (const e of active) byCat[e.category] = (byCat[e.category] ?? 0) + e.count;
-    profile.metrics.weaknesses = Object.entries(byCat).sort((x, y) => y[1] - x[1]).slice(0, 5).map(([c]) => c);
-    profile.metrics.strengths = SKILLS.filter((s) => (stats.per_skill[s]?.average_score ?? 0) >= 90).map((s) => `${s} (${profile.skill_bands[s]})`);
-    profile.metrics.next_milestone = nextMilestone(profile, active);
-
-    // diagnostic: the first finished task per skill records the baseline
-    const diag = profile.diagnostic;
-    if (diag && diag.status !== 'completed') {
-      diag.status = 'in_progress';
-      const prev = diag.stages?.[a.skill];
-      if (typeof prev !== 'object' || prev === null || prev.status !== 'completed') diag.stages[a.skill] = { status: 'completed', task_level: a.level, score, date: today() };
-      if (SKILLS.every((s) => diag.stages[s]?.status === 'completed')) {
-        diag.status = 'completed';
-        diag.completed_at = today();
-        diag.result = { ...profile.skill_bands, overall: profile.sub_band };
-      }
-    }
-
-    // history
     const entry: Record<string, any> = {
       date: today(),
       time: clock(),
@@ -706,7 +730,6 @@ export const completeActivity = (a) =>
       files: ['profile.json', sessionFile, ...(addedWords.length ? ['vocabulary.md'] : []), ...(loggedErrors.length || credit.credited.length ? ['error_ledger.md'] : [])],
     };
   });
-
 /** Low-Effort Mode quick play: light, tap-only questions. Rewards effort, never affects levels. */
 export const completeQuickPlay = ({ correct, total, theme }) =>
   exclusive(async () => {

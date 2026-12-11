@@ -9,9 +9,10 @@ import { Button, LevelBadge, Panel } from './ui';
 import { stageLabel } from '@/lib/labels';
 import { suggestedWords } from '@/lib/core/curriculum';
 import { bandLevel } from '@/lib/cefr-data';
+import { today } from '@/lib/core/util';
 
 const ease = [0.16, 1, 0.3, 1] as const;
-const todayKey = () => new Date().toLocaleDateString('sv-SE');
+const todayKey = () => today();
 const WARMUP_SECONDS = 180;
 
 // SM-2 grades (quality 1, 3, 4, 5); the Vault flashcards use the full 0-5 scale.
@@ -63,9 +64,9 @@ export function CardFace({ card, revealed }) {
  * bands below it (active band first) that are not in vocabulary.md yet. Adding one writes a new SM-2 row (EF 2.50, 0 reps, 1d), due tomorrow.
  */
 export function CurriculumWords({ band, refreshKey, onAdded = null }: { band: string; refreshKey: number; onAdded?: (() => void) | null }) {
-  const [words, setWords] = useState(null);
+  const [words, setWords] = useState<ReturnType<typeof suggestedWords> | null>(null);
   const [added, setAdded] = useState<string[]>([]);
-  const [error, setError] = useState(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     api
@@ -129,15 +130,15 @@ export function CurriculumWords({ band, refreshKey, onAdded = null }: { band: st
  * Results update vocabulary.md, profile.json (srs_queue, history, XP) and today's session log.
  */
 export default function WarmUp({ refreshKey, onReviewed }) {
-  const [cards, setCards] = useState(null);
+  const [cards, setCards] = useState<Awaited<ReturnType<typeof api.dueVocabulary>> | null>(null);
   const [i, setI] = useState(0);
   const [revealed, setRevealed] = useState(false);
-  const [results, setResults] = useState([]);
+  const [results, setResults] = useState<{ word: string; grade: string; stage: string }[]>([]);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(null);
+  const [error, setError] = useState<string | null>(null);
   const [left, setLeft] = useState(WARMUP_SECONDS);
   const [skipped, setSkipped] = useState(() => readStored('coach.warmup.skipped', '') === todayKey());
-  const timer = useRef(null);
+  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
     if (results.length) return; // keep the finished state until the next day
@@ -147,11 +148,11 @@ export default function WarmUp({ refreshKey, onReviewed }) {
       .catch((e) => setError(e.message));
   }, [refreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const active = cards?.length > 0 && !skipped;
+  const active = (cards?.length ?? 0) > 0 && !skipped;
   useEffect(() => {
     if (!active) return undefined;
     timer.current = setInterval(() => setLeft((s) => Math.max(0, s - 1)), 1000);
-    return () => clearInterval(timer.current);
+    return () => clearInterval(timer.current ?? undefined);
   }, [active]);
 
   if (error) return <p className="text-sm text-brick">The warm-up isn’t available right now: {error}</p>;
@@ -164,11 +165,11 @@ export default function WarmUp({ refreshKey, onReviewed }) {
   const done = i >= cards.length || (left === 0 && !revealed && results.length > 0);
   if (done && timer.current) clearInterval(timer.current);
 
-  async function grade(g) {
+  async function grade(g: string) {
     setBusy(true);
     try {
-      const r = await api.reviewVocabulary(cards[i].original, g);
-      setResults((rs) => [...rs, { word: cards[i].original, grade: g, stage: r.entry.stage }]);
+      const r = await api.reviewVocabulary(cards![i].original, g);
+      setResults((rs) => [...rs, { word: cards![i].original, grade: g, stage: r.entry.stage }]);
       onReviewed?.(r);
       setRevealed(false);
       setI((n) => n + 1);

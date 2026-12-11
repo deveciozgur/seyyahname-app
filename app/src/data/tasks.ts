@@ -239,7 +239,7 @@ for (const levels of Object.values(BANKS)) {
 }
 
 /** Closest available level at or below `level`, so C1/C2 learners still get the hardest tasks. */
-export function tasksFor(skill, level, interests = []) {
+export function tasksFor(skill, level, interests: string[] = []) {
   const bank = BANKS[skill];
   const order = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
   // Tasks in the learner's favorite themes come first.

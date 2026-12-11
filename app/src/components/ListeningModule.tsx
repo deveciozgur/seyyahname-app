@@ -19,7 +19,7 @@ export function parseScript(script) {
 }
 
 function useVoices() {
-  const [voices, setVoices] = useState([]);
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   useEffect(() => {
     if (!hasTTS) return;
     const load = () => {
@@ -60,7 +60,7 @@ export default function ListeningModule({ level, tasks, onActivitySaved, passedI
   const activity = useActivity(onActivitySaved);
   const playToken = useRef(0); // ignores events from utterances that were canceled
 
-  useEffect(() => () => hasTTS && speechSynthesis.cancel(), []);
+  useEffect(() => () => void (hasTTS && speechSynthesis.cancel()), []);
 
   function speakLines(idxs) {
     if (!hasTTS) return;

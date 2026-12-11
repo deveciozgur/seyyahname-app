@@ -16,7 +16,7 @@ export const LEVEL_INFO = {
 };
 
 export const levelIndex = (l) => LEVELS.indexOf(l);
-export const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+export { cap } from './core/util';
 
 // Normalizes answers for lenient matching: lower-case, no punctuation, single spaces.
 export const normalize = (s) =>

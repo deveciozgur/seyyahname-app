@@ -43,7 +43,7 @@ const inputCls = 'h-10 rounded-[10px] border border-line-strong bg-raised px-3 t
 
 function AddWordForm({ onAdded, onClose }) {
   const [form, setForm] = useState({ original: '', upgraded: '', cefr: 'A1', meaning: '', example: '' });
-  const [error, setError] = useState(null);
+  const [error, setError] = useState<string | null>(null);
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
   async function submit(e) {
     e.preventDefault();
@@ -176,7 +176,7 @@ function CanDoBoard({ profile }) {
 
 function VocabularyVault({ rows, reload, loading }) {
   const [q, setQ] = useState('');
-  const [levels, setLevels] = useState([]);
+  const [levels, setLevels] = useState<string[]>([]);
   const [sort, setSort] = useState('newest');
   const [status, setStatus] = useState('all');
   const [adding, setAdding] = useState(false);
@@ -410,12 +410,12 @@ function ErrorLedger({ data, loading }) {
   );
 }
 
-export default function Vault({ refreshKey, profile, onReviewed = undefined }) {
+export default function Vault({ refreshKey, profile, onReviewed = undefined }: { refreshKey?: unknown; profile: any; onReviewed?: (r: { profile: unknown }) => void }) {
   const [tab, setTab] = useState('vocab');
-  const [vocab, setVocab] = useState([]);
-  const [errors, setErrors] = useState({ active: [], resolved: [], watchlist: [] });
+  const [vocab, setVocab] = useState<any[]>([]);
+  const [errors, setErrors] = useState<{ active: any[]; resolved: any[]; watchlist: any[] }>({ active: [], resolved: [], watchlist: [] });
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   async function reload() {
     try {

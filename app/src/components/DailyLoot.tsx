@@ -13,7 +13,7 @@ const ease = [0.16, 1, 0.3, 1] as const;
 
 /** "What did you earn today?": today's wins, words and obstacles cleared, like an end-of-level screen. */
 export default function DailyLoot({ refreshKey }) {
-  const [loot, setLoot] = useState(null);
+  const [loot, setLoot] = useState<Awaited<ReturnType<typeof api.loot>> | null>(null);
   // Collapsed by default so practice stays in view; the choice is remembered on this device.
   const [open, setOpen] = useState(() => readStored('coach.loot.open', 'no') === 'yes');
   const toggle = () =>

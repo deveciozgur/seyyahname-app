@@ -68,8 +68,8 @@ test('sign-in: a wrong PIN is refused, a correct one sets the session and truste
   assert.equal(noHeader.status, 403, 'mutating requests need the app header');
 
   const { lines } = await signIn();
-  const session = lines.find((l) => l.startsWith('seyyahname_session='));
-  const device = lines.find((l) => l.startsWith('seyyahname_device='));
+  const session = lines.find((l) => l.startsWith('seyyahname_session='))!;
+  const device = lines.find((l) => l.startsWith('seyyahname_device='))!;
   assert.match(session, /HttpOnly/i);
   assert.match(session, /SameSite=lax/i);
   assert.match(session, /Path=\/(;|$)/);
@@ -101,7 +101,7 @@ test('backup download: a zip with the main files and the session logs, only with
   const res = await backup.GET(req('/api/backup', { cookie: header }));
   assert.equal(res.status, 200);
   assert.equal(res.headers.get('content-type'), 'application/zip');
-  assert.match(res.headers.get('content-disposition'), /attachment; filename="seyyahname-backup-\d{4}-\d{2}-\d{2}\.zip"/);
+  assert.match(res.headers.get('content-disposition')!, /attachment; filename="seyyahname-backup-\d{4}-\d{2}-\d{2}\.zip"/);
   const zip = Buffer.from(await res.arrayBuffer());
   assert.equal(zip.readUInt32LE(0), 0x04034b50, 'zip local file header');
   const names = zip.toString('latin1');
@@ -123,21 +123,21 @@ test('chat: needs a session, and answers 503 with a clear message when no Gemini
 test('page gate: signed-out visitors go to /unlock, signed-in pages get a CSP nonce, next= is allowlisted', async () => {
   const out = await gate.proxy(req('/vault'));
   assert.equal(out.status, 307);
-  assert.equal(new URL(out.headers.get('location')).pathname + new URL(out.headers.get('location')).search, '/unlock?next=%2Fvault');
+  assert.equal(new URL(out.headers.get('location')!).pathname + new URL(out.headers.get('location')!).search, '/unlock?next=%2Fvault');
 
   const lock = await gate.proxy(req('/unlock'));
-  assert.match(lock.headers.get('content-security-policy'), /script-src [^;]*'nonce-[^']+' 'strict-dynamic'/);
-  assert.match(lock.headers.get('content-security-policy'), /media-src 'self' blob:/, 'recordings play back from blob: URLs');
+  assert.match(lock.headers.get('content-security-policy')!, /script-src [^;]*'nonce-[^']+' 'strict-dynamic'/);
+  assert.match(lock.headers.get('content-security-policy')!, /media-src 'self' blob:/, 'recordings play back from blob: URLs');
 
   const { header } = await signIn();
   const page = await gate.proxy(req('/vault', { cookie: header }));
   assert.equal(page.headers.get('location'), null);
-  assert.match(page.headers.get('content-security-policy'), /'nonce-/);
+  assert.match(page.headers.get('content-security-policy')!, /'nonce-/);
 
   const back = await gate.proxy(req('/unlock?next=/vault', { cookie: header }));
-  assert.equal(new URL(back.headers.get('location')).pathname, '/vault');
+  assert.equal(new URL(back.headers.get('location')!).pathname, '/vault');
   const evil = await gate.proxy(req('/unlock?next=https://evil.example/', { cookie: header }));
-  assert.equal(new URL(evil.headers.get('location')).href, 'http://localhost/');
+  assert.equal(new URL(evil.headers.get('location')!).href, 'http://localhost/');
 });
 
 test('sign out other devices: old sessions and device cookies stop working, this browser stays in', async () => {

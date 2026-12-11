@@ -127,7 +127,8 @@ cd .. && git checkout "$(cat ../seyyahname-previous-commit)"     # keep the code
 
 - **Automatic:** before the first save of each day, the three main files and `sessions/` are copied to `DATA_DIR/backups/YYYY-MM-DD/`; the last 14 copies are kept. They sit on the same disk as the data, so they do not survive a lost disk or a deleted folder.
 - **Off the server:** in the app, **Archive → Download backup** (`GET /api/backup`, signed in) downloads every coach file (`profile.json`, `vocabulary.md`, `error_ledger.md`, `sessions/*.md`) as one `.zip`. Download it regularly, for example weekly, and keep it somewhere other than the server.
-- **Restore:** stop the app, unzip the backup (or take a `backups/YYYY-MM-DD/` folder) and copy its files into `DATA_DIR`, keeping `sessions/` as a subfolder. Delete `DATA_DIR/.version` so open browsers reload instead of saving over the restored files, then start the app.
+- **Restore in the app:** Archive → Restore a backup lists the daily copies on the server (the start of each of the last 14 days). Pick one and confirm: `profile.json`, `vocabulary.md` and `error_ledger.md` are replaced (session logs stay), other open devices reload, and the replaced files are kept as "Undo the last restore" (`DATA_DIR/backups/before-restore/`).
+- **Restore by hand** (a downloaded zip, or when the app does not start): stop the app, unzip the backup (or take a `backups/YYYY-MM-DD/` folder) and copy its files into `DATA_DIR`, keeping `sessions/` as a subfolder. Delete `DATA_DIR/.version` so open browsers reload instead of saving over the restored files, then start the app.
 
 ## 8. Continuous integration
 

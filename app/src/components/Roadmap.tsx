@@ -14,7 +14,7 @@ const ease = [0.16, 1, 0.3, 1] as const;
 const SCENARIO_LABELS = { 'role-play': 'Role-play', daily: 'Daily life', interview: 'Interview', professional: 'Work' };
 const PRACTICE_SKILLS = { speaking: 'Speaking', writing: 'Writing' };
 
-type Practice = { task: ReturnType<typeof practiceTask>; skill: 'writing' | 'speaking' };
+type Practice = { task: NonNullable<ReturnType<typeof practiceTask>>; skill: 'writing' | 'speaking' };
 
 /** Where a sub-band stands relative to the learner's active curriculum band. */
 const bandState = (id: string, active: string) => {
@@ -227,7 +227,7 @@ export default function Roadmap({ profile, onActivitySaved, onRehearse, refreshK
   // After a level up, jump to the newly opened band.
   useEffect(() => setSelected(active), [active]);
 
-  const band: SubBand = useMemo(() => getBand(selected) ?? getBand(active), [selected, active]);
+  const band: SubBand = useMemo(() => getBand(selected) ?? getBand(active)!, [selected, active]);
   const totals = useMemo(() => {
     const all = BANDS.flatMap((id) => bandStatus(profile, id));
     return { mastered: all.filter((c) => c.mastered).length, total: all.length };

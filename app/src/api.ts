@@ -64,6 +64,18 @@ export const api = {
     await request<VerifyResponse>('/api/auth?all=1', { method: 'DELETE' });
   },
 
+  /** Daily backups on the server that can be restored, newest first. */
+  backups: () => request<{ backups: { id: string; savedAt: string }[] }>('/api/restore').then((r) => r.backups),
+  /**
+   * Restores a backup on the server, then reloads the files. Runs in the save queue, so no save of this tab
+   * lands on top of the restored files with an old version.
+   */
+  restoreBackup: (id: string) =>
+    mutate(async () => {
+      await request<{ version: number }>('/api/restore', { body: { id } });
+      await files.load();
+    }),
+
   profile: () => read(() => store.readProfile()),
   /** Adds or removes one interest on the latest saved profile (a merge, so nothing else is overwritten). */
   toggleInterest: (theme: string) =>

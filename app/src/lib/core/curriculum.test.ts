@@ -29,7 +29,7 @@ test('a Can-Do is mastered after 3 different successful tasks; repeats and low s
   assert.deepEqual(r.mastered.map((c) => c.id), ['A1.1-CD3']);
   assert.equal(p.can_do_mastered[0].id, 'A1.1-CD3');
   assert.equal(p.can_do_mastered[0].source, 'curriculum');
-  assert.equal(bandStatus(p, 'A1.1').find((c) => c.id === 'A1.1-CD3').status, 'mastered');
+  assert.equal(bandStatus(p, 'A1.1').find((c) => c.id === 'A1.1-CD3')!.status, 'mastered');
 });
 
 test('feedback confirmation: with AI ids only confirmed Can-Dos count; a practice target counts offline', () => {
@@ -51,10 +51,10 @@ test('mastering every Can-Do of the band moves the learner up one sub-band', () 
 });
 
 test('practice tasks and vault suggestions', () => {
-  const t = practiceTask('B1.2', 'scenario', 'B1.2-SC2', 'writing');
+  const t = practiceTask('B1.2', 'scenario', 'B1.2-SC2', 'writing')!;
   assert.equal(t.targetCanDo, 'B1.2-CD3');
   assert.match(t.prompt, /project/);
-  assert.equal(practiceTask('A1.1', 'grammar', 'A1.1-G1', 'speaking').targetCanDo, 'A1.1-CD1');
+  assert.equal(practiceTask('A1.1', 'grammar', 'A1.1-G1', 'speaking')!.targetCanDo, 'A1.1-CD1');
   const s = suggestedWords('A1.2', ['get up', 'next to']);
   assert.equal(s.length, 3);
   assert.ok(s.every((w) => w.band === 'A1.2' && !['get up', 'next to'].includes(w.word)));

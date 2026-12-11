@@ -62,7 +62,7 @@ export default function QuickPlay({ profile, reason, onSaved, onExit }) {
   const [i, setI] = useState(0);
   const [picked, setPicked] = useState(null);
   const [correct, setCorrect] = useState(0);
-  const [result, setResult] = useState(null);
+  const [result, setResult] = useState<Awaited<ReturnType<typeof api.quickPlay>> | null>(null);
   const [saveError, setSaveError] = useState('');
   const done = i >= round.length;
   // The pause after a pick must not fire after the panel is gone (mode switched off mid-round).

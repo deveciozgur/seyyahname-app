@@ -183,7 +183,7 @@ export function SaveReceipt({ result, error }) {
   );
 }
 
-export function TaskPicker({ tasks, index, onChange, passedIds = [] }) {
+export function TaskPicker({ tasks, index, onChange, passedIds = [] as string[] }) {
   if (tasks.length < 2) return null;
   return (
     <div className="flex flex-wrap gap-1 min-[480px]:justify-end" aria-label="Choose a task">

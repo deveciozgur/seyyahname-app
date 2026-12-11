@@ -4,6 +4,7 @@
 
 
 import { LEVELS } from '../cefr-data.ts';
+import { cap } from './util.ts';
 
 export const SHIELD_AFTER = 2; // consecutive struggles before hints and lighter formats kick in
 export const STRUGGLE_BELOW = 60; // a score under this counts as a struggle
@@ -31,8 +32,9 @@ export const MILESTONES = {
   quick_play: 'Low-effort win: first quick play',
 };
 
-const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const clamp = (n, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, Math.round(n)));
+export type Win = { kind: string; label: string; points: number };
+
 const sum = (wins) => wins.reduce((n, w) => n + w.points, 0);
 
 function award(profile, wins) {
@@ -74,7 +76,7 @@ const wordCount = (t) => (String(t ?? '').trim() ? String(t).trim().split(/\s+/)
 export function onActivity(profile, ctx) {
   const g = profile.gamification;
   const { date, yesterday, skill, level, current, score, title, slotFilled, fnLabel, canDo, curriculumLevelUp, bandChange, levelChange, addedWords, credited, resolved, response, minWords, vocabSize } = ctx;
-  const wins = [];
+  const wins: Win[] = [];
   touchStreak(profile, date, yesterday, wins);
 
   wins.push({ kind: 'complete', label: `${cap(skill)} task done`, points: 10 });
@@ -116,7 +118,7 @@ export function onActivity(profile, ctx) {
   const shield = g.struggle_streak >= SHIELD_AFTER;
 
   // Low-Effort Mode: repeated struggle, or answers getting much shorter
-  let lowReason = null;
+  let lowReason: string | null = null;
   if (shield) lowReason = `${g.struggle_streak} tough rounds in a row`;
   const words = wordCount(response);
   if (response && !lowReason) {
@@ -138,7 +140,7 @@ export function onActivity(profile, ctx) {
 
 /** SM-2 review: recall is rewarded, a lapse still earns a little for the effort. */
 export function onReview(profile, { date, yesterday, grade, word, stage }) {
-  const wins = [];
+  const wins: Win[] = [];
   touchStreak(profile, date, yesterday, wins);
   const recalled = grade !== 'again';
   wins.push(recalled ? { kind: 'review', label: `Recalled "${word}" (next in ${stage})`, points: grade === 'easy' ? 4 : 3 } : { kind: 'review', label: `Reviewed "${word}" (back tomorrow)`, points: 1 });
@@ -149,7 +151,7 @@ export function onReview(profile, { date, yesterday, grade, word, stage }) {
 }
 
 export function onQuickPlay(profile, { date, yesterday, correct, total }) {
-  const wins = [];
+  const wins: Win[] = [];
   touchStreak(profile, date, yesterday, wins);
   wins.push({ kind: 'quickplay', label: `Quick play: ${correct}/${total}`, points: 3 + 2 * correct });
   unlock(profile, 'quick_play', date, wins);

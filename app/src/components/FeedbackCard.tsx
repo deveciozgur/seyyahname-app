@@ -34,7 +34,7 @@ const IpaChip = ({ ipa, word = undefined }: { ipa: string; word?: string }) =>
 
 /** Inline word-level diff: deletions struck through in brick, insertions in emerald. */
 function Diff({ before, after, large = false }) {
-  const parts = wordDiff(before, after);
+  const parts: { type: string; text: string }[] = wordDiff(before, after);
   return (
     <span className={`${large ? 'text-[17px] leading-8' : 'text-[15px] leading-7'}`}>
       {parts.map((p, i) =>
@@ -59,7 +59,7 @@ const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Splits the learner text into plain and marked segments for each grammar item it can locate. */
 function annotate(text, items) {
-  const marks = [];
+  const marks: { start: number; end: number; i: number }[] = [];
   items.forEach((g, i) => {
     if (!g.before?.trim()) return;
     const re = new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(g.before.trim())}(?![\\p{L}\\p{N}])`, 'iu');
@@ -79,7 +79,7 @@ function annotate(text, items) {
     }
   });
   marks.sort((a, b) => a.start - b.start);
-  const out = [];
+  const out: { text: string; i?: number }[] = [];
   let pos = 0;
   for (const m of marks) {
     if (m.start > pos) out.push({ text: text.slice(pos, m.start) });
@@ -209,7 +209,7 @@ function GrammarLayer({ items, openIdx, setOpenIdx, tolerant }) {
 
 /** Corrective recast: the learner's message re-said naturally; only added words are highlighted, nothing is struck out. */
 function RecastBlock({ text, recast, early }) {
-  const parts = wordDiff(text, recast);
+  const parts: { type: string; text: string }[] = wordDiff(text, recast);
   return (
     <section className="edge-top rounded-[14px] border border-line bg-panel px-4 py-3.5 [--edge:var(--indigo)]" aria-label="Natural recast">
       <div className="mb-1.5 flex flex-wrap items-center gap-x-2 text-[12px]">
