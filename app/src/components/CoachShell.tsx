@@ -11,9 +11,10 @@ import { MotionConfig, motion, AnimatePresence } from 'motion/react';
 import { IconContext, WarningCircle, SignOut, Sun, Moon, Notebook, ChatsCircle, Monitor, Vault as VaultIcon, Archive, Path, TrendUp } from '@phosphor-icons/react';
 import { LOCKED_EVENT, api, refreshOnFocus } from '@/api';
 import { useTheme } from '@/lib/theme/ThemeProvider';
+import { clearLearnerText } from '@/lib/useActivity';
 import { getBand, type Scenario, type SubBand } from '@/lib/core/curriculum';
 import LearnerSheet from '@/components/Sidebar';
-import CoachChat, { ChatProvider, useChat } from '@/components/CoachChat';
+import CoachChat, { ChatProvider, useChatActions } from '@/components/CoachChat';
 import { Skeleton } from '@/components/ui';
 
 export const APP_NAME = 'Seyyahname';
@@ -281,7 +282,8 @@ function Frame({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const wide = useWide();
-  const chat = useChat();
+  // Actions only: the frame does not re-render while a chat reply streams.
+  const chat = useChatActions();
   const [profile, setProfile] = useState(null);
   const [llm, setLlm] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -306,11 +308,16 @@ function Frame({ children }: { children: React.ReactNode }) {
       })
       .catch((e) => alive && !e.locked && setError(e.message));
     // Changes saved from another device show up when this tab is focused again.
+    // A failed read keeps the profile on screen; the next focus or save tries again.
     const stop = refreshOnFocus(() =>
-      api.profile().then((p) => {
-        setProfile(p);
-        setRefreshKey((k) => k + 1);
-      }),
+      api
+        .profile()
+        .then((p) => {
+          if (!alive) return;
+          setProfile(p);
+          setRefreshKey((k) => k + 1);
+        })
+        .catch(() => {}),
     );
     return () => {
       alive = false;
@@ -323,8 +330,10 @@ function Frame({ children }: { children: React.ReactNode }) {
     if (wide && pathname === '/coach') router.replace('/');
   }, [wide, pathname, router]);
 
+  // Lock also removes the chat and writing drafts from this browser; the coach files stay on the server.
   const logout = useCallback(async () => {
     await api.logout().catch(() => {});
+    clearLearnerText();
     router.replace('/unlock');
   }, [router]);
 

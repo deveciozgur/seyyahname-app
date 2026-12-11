@@ -69,4 +69,39 @@ export function clientIp(headers: Headers, trustProxy = env.trustProxy): string 
   return headers.get('x-real-ip')?.trim() || 'local';
 }
 
-export const lockedMessage = (ms: number) => `Too many attempts. Try again in ${Math.max(1, Math.ceil(ms / 60000))} minute${Math.ceil(ms / 60000) > 1 ? 's' : ''}.`;
+/**
+ * Cost brake for the Gemini routes (/api/chat, /api/feedback): at most AI_PER_MINUTE calls in any minute and
+ * AI_DAILY_LIMIT (default 300) in any 24 hours, for the whole process. One learner uses the app, so this caps what
+ * a stolen cookie or a client bug can spend without getting in the learner's way. Set a budget on the key too.
+ */
+export const AI_PER_MINUTE = 15;
+const MINUTE = 60 * 1000;
+const DAY = 24 * 60 * MINUTE;
+
+export function createAiQuota(perDay: () => number = () => env.aiDailyLimit, now: () => number = Date.now) {
+  let calls: number[] = [];
+  return {
+    /** Records a call and returns 0, or returns the ms to wait (the call is not recorded). */
+    take(): number {
+      const t = now();
+      calls = calls.filter((x) => x > t - DAY);
+      const lastMinute = calls.filter((x) => x > t - MINUTE);
+      if (lastMinute.length >= AI_PER_MINUTE) return lastMinute[0] + MINUTE - t;
+      const limit = perDay();
+      if (calls.length >= limit) return calls[calls.length - limit] + DAY - t;
+      calls.push(t);
+      return 0;
+    },
+  };
+}
+
+const q = globalThis as typeof globalThis & { __seyyahnameAiQuota?: ReturnType<typeof createAiQuota> };
+export const aiQuota = (q.__seyyahnameAiQuota ??= createAiQuota());
+
+export function aiBusyMessage(ms: number) {
+  if (ms <= MINUTE) return `The AI coach needs a short break. Try again in ${Math.max(1, Math.ceil(ms / 1000))} seconds.`;
+  const hours = Math.ceil(ms / (60 * MINUTE));
+  return `Today's AI limit is reached. Offline feedback still works; the AI coach is back in ${hours} hour${hours > 1 ? 's' : ''}.`;
+}
+
+export const lockedMessage =(ms: number) => `Too many attempts. Try again in ${Math.max(1, Math.ceil(ms / 60000))} minute${Math.ceil(ms / 60000) > 1 ? 's' : ''}.`;

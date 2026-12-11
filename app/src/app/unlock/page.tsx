@@ -8,11 +8,12 @@ export const metadata: Metadata = { title: { absolute: 'Unlock · Seyyahname Stu
 const APP_PATHS = ['/', '/curriculum', '/vault', '/archive', '/coach'];
 
 /**
- * A numeric PIN of 4-8 digits gets the segmented digit boxes (with that many cells); any other secret
- * (letters, longer passphrases) gets a single masked field, so a strong APP_SECRET_PIN keeps working.
+ * The lock screen shows a single masked field, so signed-out visitors cannot tell whether the PIN is numeric
+ * or how long it is. With UNLOCK_DIGIT_BOXES=1 a numeric PIN of 4-8 digits gets segmented digit boxes instead
+ * (that many cells, which reveals the length).
  */
 function pinDigits(pin: string): number | null {
-  return /^\d{4,8}$/.test(pin) ? pin.length : null;
+  return env.unlockDigitBoxes && /^\d{4,8}$/.test(pin) ? pin.length : null;
 }
 
 export default async function UnlockPage({ searchParams }: { searchParams: Promise<{ next?: string | string[] }> }) {

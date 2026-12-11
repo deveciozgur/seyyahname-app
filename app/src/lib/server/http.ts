@@ -3,7 +3,8 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { CSRF_HEADER, CSRF_VALUE, type ApiErrorBody } from '../api-contract.ts';
 import { readJsonObject } from './body.ts';
-import { configProblem, env } from './env.ts';
+import { MIN_SECRET_LENGTH, configProblem, env } from './env.ts';
+import { aiBusyMessage, aiQuota } from './rate-limit.ts';
 import { SESSION_COOKIE, verifySessionToken } from './session.ts';
 import { createStorage, type Storage } from './storage.ts';
 
@@ -17,11 +18,19 @@ export const fail = (error: string, status: number, extra: Omit<ApiErrorBody, 'e
 export class HttpError extends Error {
   status: number;
   extra: Omit<ApiErrorBody, 'error'>;
-  constructor(message: string, status: number, extra: Omit<ApiErrorBody, 'error'> = {}) {
+  headers: Record<string, string>;
+  constructor(message: string, status: number, extra: Omit<ApiErrorBody, 'error'> = {}, headers: Record<string, string> = {}) {
     super(message);
     this.status = status;
     this.extra = extra;
+    this.headers = headers;
   }
+}
+
+/** Counts one Gemini call against the cost brake, or throws 429 with Retry-After. */
+export function assertAiQuota() {
+  const wait = aiQuota.take();
+  if (wait > 0) throw new HttpError(aiBusyMessage(wait), 429, {}, { 'Retry-After': String(Math.ceil(wait / 1000)) });
 }
 
 /** Mutating requests must carry the app's header (a cross-site request cannot set it without CORS). */
@@ -37,6 +46,8 @@ export function warnMissingConfig() {
   warnedConfig = true;
   if (!env.pin) console.warn('[seyyahname] APP_SECRET_PIN is not set: the lock screen cannot be unlocked until it is.');
   if (!env.sessionSecret) console.warn('[seyyahname] APP_SESSION_SECRET is not set: sessions are signed with a key derived from the PIN alone. Set a long random value.');
+  else if (env.sessionSecret.length < MIN_SECRET_LENGTH) console.warn(`[seyyahname] APP_SESSION_SECRET is shorter than ${MIN_SECRET_LENGTH} characters: a stolen session cookie could be used to guess it offline. Replace it with a long random value (this signs every device out once).`);
+  if (process.env.GEMINI_BASE_URL?.trim() && !env.geminiBaseUrl) console.warn('[seyyahname] GEMINI_BASE_URL is ignored: only https URLs or http on localhost are allowed, because the API key is sent there.');
 }
 
 /**
@@ -77,7 +88,7 @@ export async function handle(fn: () => Promise<Response>): Promise<Response> {
     const status = typeof err?.status === 'number' ? err.status : 500;
     if (status === 500) console.error('[seyyahname] api error:', err);
     const extra = (err?.extra ?? {}) as Omit<ApiErrorBody, 'error'>;
-    return fail(status === 500 ? 'Server error. See the server log for details.' : err.message, status, extra);
+    return fail(status === 500 ? 'Server error. See the server log for details.' : err.message, status, extra, err instanceof HttpError ? err.headers : {});
   }
 }
 

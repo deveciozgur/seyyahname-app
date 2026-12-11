@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { DownloadSimple, FileText } from '@phosphor-icons/react';
+import { DownloadSimple, FileText, SignOut } from '@phosphor-icons/react';
 import { api } from '@/api';
 import { createMarkdown } from '@/lib/markdown';
 import { Panel, Skeleton } from './ui';
@@ -16,6 +16,19 @@ export default function SessionsView({ refreshKey }) {
   const [selected, setSelected] = useState(null);
   const [content, setContent] = useState(null);
   const [error, setError] = useState(null);
+  const [signOut, setSignOut] = useState<'idle' | 'busy' | 'done'>('idle');
+
+  async function signOutOthers() {
+    setSignOut('busy');
+    setError(null);
+    try {
+      await api.signOutEverywhere();
+      setSignOut('done');
+    } catch (e) {
+      setSignOut('idle');
+      setError(e.message);
+    }
+  }
 
   useEffect(() => {
     api
@@ -51,6 +64,24 @@ export default function SessionsView({ refreshKey }) {
           </a>
           <span id="backup-note" className="text-[13px] text-ink-3">
             Your profile, vocabulary, polish ledger and every session file in one .zip. Keep a copy somewhere safe.
+          </span>
+        </div>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <button
+            type="button"
+            onClick={signOutOthers}
+            disabled={signOut === 'busy'}
+            aria-describedby="signout-note"
+            className="inline-flex h-9 items-center gap-2 rounded-full border border-line px-4 text-sm font-medium text-ink-2 transition-colors hover:border-ink-3 hover:text-ink disabled:cursor-wait"
+          >
+            <SignOut size={16} /> {signOut === 'busy' ? 'Signing out…' : 'Sign out other devices'}
+          </button>
+          <span id="signout-note" className="text-[13px] text-ink-3" role="status">
+            {signOut === 'done'
+              ? 'Done. Every other browser needs the PIN again; this one stays signed in.'
+              : signOut === 'busy'
+                ? 'Signing out every other browser…'
+                : 'Lost a phone or signed in on a shared computer? This ends every session except this one.'}
           </span>
         </div>
       </header>

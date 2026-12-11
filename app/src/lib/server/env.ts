@@ -29,6 +29,10 @@ export const env = {
   get trustProxy() {
     return ['1', 'true', 'yes'].includes(str('TRUST_PROXY').toLowerCase());
   },
+  /** UNLOCK_DIGIT_BOXES=1: digit boxes for a numeric PIN on the lock screen (shows its length). */
+  get unlockDigitBoxes() {
+    return ['1', 'true', 'yes'].includes(str('UNLOCK_DIGIT_BOXES').toLowerCase());
+  },
   get geminiKey() {
     return str('GEMINI_API_KEY');
   },
@@ -36,9 +40,18 @@ export const env = {
   get geminiModel() {
     return str('GEMINI_MODEL', 'gemini-flash-latest');
   },
-  /** Only for tests against a local stand-in; empty means Google's endpoint. */
+  /**
+   * Only for tests against a local stand-in; empty means Google's endpoint. The API key is sent to this host,
+   * so only https URLs or a plain-http loopback address are accepted; anything else falls back to Google.
+   */
   get geminiBaseUrl() {
-    return str('GEMINI_BASE_URL');
+    const url = str('GEMINI_BASE_URL');
+    return isSafeBaseUrl(url) ? url : '';
+  },
+  /** Gemini calls (chat messages plus feedback requests) allowed in any 24 hours; see aiQuota in rate-limit.ts. */
+  get aiDailyLimit() {
+    const n = Number(str('AI_DAILY_LIMIT', '300'));
+    return Number.isFinite(n) && n >= 1 ? Math.floor(n) : 300;
   },
   /**
    * profile.json, vocabulary.md, error_ledger.md and sessions/. Default: data/ in the project folder,
@@ -53,7 +66,19 @@ export const env = {
   },
 };
 
+export function isSafeBaseUrl(url: string): boolean {
+  if (!url) return false;
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' || (u.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname));
+  } catch {
+    return false;
+  }
+}
+
 export const MIN_PIN_LENGTH = 8;
+/** A shorter APP_SESSION_SECRET is accepted but logged as weak (see warnMissingConfig). */
+export const MIN_SECRET_LENGTH = 32;
 
 /**
  * Why the server must not accept sign-ins yet, or '' when it may. In production a missing session secret

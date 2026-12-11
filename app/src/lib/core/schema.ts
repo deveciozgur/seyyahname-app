@@ -19,7 +19,9 @@ export function normalizeProfile(raw) {
   for (const s of SKILLS) {
     const lvl = LEVELS.includes(p.skills?.[s]) ? p.skills[s] : LEVELS.includes(u.skills?.[s]) ? u.skills[s] : 'A1';
     const band = p.skill_bands?.[s];
-    skill_bands[s] = BANDS.includes(band) && bandLevel(band) === lvl ? band : firstBand(lvl);
+    // skill_bands is the source; `skills` only lifts a band whose level is lower (a hand edit of skills), so an
+    // inconsistent edit never moves a learner down.
+    skill_bands[s] = !BANDS.includes(band) || BANDS.indexOf(firstBand(lvl)) > BANDS.indexOf(band) ? firstBand(lvl) : band;
     skills[s] = bandLevel(skill_bands[s]);
   }
   // The curriculum band (all Can-Dos of the previous band mastered) can lift the overall sub-band.
@@ -27,14 +29,18 @@ export function normalizeProfile(raw) {
   const skillsBand = overallBand(skill_bands);
   const sub_band = curBand && BANDS.indexOf(curBand) > BANDS.indexOf(skillsBand) ? curBand : skillsBand;
 
-  const hadPractice = (p.history ?? []).some((h) => h.event === 'activity' || h.event === 'review');
+  // Lists and objects from a hand edit may have the wrong shape; the app pushes to and searches these.
+  const list = (v, fallback = []) => (Array.isArray(v) ? v : fallback);
+  const obj = (v, fallback = {}) => (v && typeof v === 'object' && !Array.isArray(v) ? v : fallback);
+  p.history = list(p.history);
+  const hadPractice = p.history.some((h) => h.event === 'activity' || h.event === 'review');
   const g = { ...(p.gamification ?? {}) };
   g.streak_days ??= old.daily_streak ?? 0;
   g.xp_total ??= old.total_points ?? 0;
   g.confidence_index ??= hadPractice && typeof old.confidence_score === 'number' ? old.confidence_score : 80;
   g.longest_streak ??= old.longest_streak ?? 0;
   g.last_active_date ??= old.last_active_date ?? null;
-  g.unlocked_milestones ??= old.unlocked_milestones ?? [];
+  g.unlocked_milestones = list(g.unlocked_milestones ?? old.unlocked_milestones);
   g.struggle_streak ??= old.struggle_streak ?? 0;
   g.mode ??= old.mode ?? 'normal';
   g.mode_reason ??= old.mode_reason ?? null;
@@ -42,11 +48,12 @@ export function normalizeProfile(raw) {
   // progress[skill][band] = { transactional, interactional, evaluative, passed[] }.
   // Earlier layouts keyed progress by level; their task ids are kept as passed history.
   const progress = {};
-  for (const [skill, byKey] of Object.entries(p.progress ?? {})) {
+  for (const [skill, byKey] of Object.entries(obj(p.progress))) {
     progress[skill] = {};
-    for (const [key, val] of Object.entries(byKey ?? {})) {
-      if (BANDS.includes(key)) progress[skill][key] = { transactional: null, interactional: null, evaluative: null, passed: [], ...val };
-      else if (LEVELS.includes(key)) progress[skill][firstBand(key)] = { transactional: null, interactional: null, evaluative: null, passed: [...(val?.passed ?? [])] };
+    for (const [key, raw] of Object.entries(obj(byKey))) {
+      const val = obj(raw);
+      if (BANDS.includes(key)) progress[skill][key] = { transactional: null, interactional: null, evaluative: null, ...val, passed: list(val.passed) };
+      else if (LEVELS.includes(key)) progress[skill][firstBand(key)] = { transactional: null, interactional: null, evaluative: null, passed: [...list(val.passed)] };
     }
   }
 
@@ -59,12 +66,12 @@ export function normalizeProfile(raw) {
     can_do_mastered: Array.isArray(p.can_do_mastered) ? p.can_do_mastered : [],
     gamification: g,
     srs_queue: Array.isArray(p.srs_queue) ? p.srs_queue : [],
-    interests: p.interests ?? u.interests ?? [],
+    interests: list(p.interests ?? u.interests),
     progress,
-    stats: p.stats ?? { activities_completed: 0, per_skill: {} },
-    metrics: p.metrics ?? {},
+    stats: obj(p.stats, { activities_completed: 0, per_skill: {} }),
+    metrics: obj(p.metrics),
     diagnostic: p.diagnostic,
-    history: p.history ?? [],
+    history: p.history,
   };
   for (const [k, v] of Object.entries(p)) if (!(k in out) && k !== 'user' && k !== 'motivation') out[k] = v;
   if (out.diagnostic === undefined) delete out.diagnostic;

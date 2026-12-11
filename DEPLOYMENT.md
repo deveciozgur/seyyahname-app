@@ -16,7 +16,7 @@ The marketing site for the root domain is a separate, self-contained page in `la
 
 ## Requirements
 
-- **Node.js 22 or later** (22 LTS recommended; the Gemini SDK needs 22). On shared hosting, the control panel must offer a "Node.js application" feature (cPanel "Setup Node.js App", Plesk "Node.js", DirectAdmin, Hostinger, etc.). Plans that only offer PHP/FTP will not work.
+- **Node.js 22.18 or later** (22 LTS recommended; the Gemini SDK needs 22, and the tests run TypeScript directly, which needs 22.18). On shared hosting, the control panel must offer a "Node.js application" feature (cPanel "Setup Node.js App", Plesk "Node.js", DirectAdmin, Hostinger, etc.). Plans that only offer PHP/FTP will not work.
 - Write access to the data folder.
 
 ## 1. Get the code onto the server
@@ -44,7 +44,11 @@ Open the panel's "Environment variables" section (or create `app/.env`; template
 | `GEMINI_API_KEY` | Recommended | Enables the coach chat and AI feedback. Without it, the offline feedback engine runs. |
 | `GEMINI_MODEL` | No | Defaults to `gemini-flash-latest` (Google's current Flash model). |
 | `DATA_DIR` | No | Data folder. Relative paths start at the `app/` folder; safest is an absolute path outside the app (`/home/USER/seyyahname-data`). |
-| `SESSION_DAYS` | No | Session length in days (default 7). |
+| `SESSION_DAYS` | No | Session length in days (default 7, at most 90). |
+| `AI_DAILY_LIMIT` | No | Gemini calls (chat messages plus AI feedback) allowed in any 24 hours, default 300; there is also a fixed limit of 15 per minute. Past it the chat says so and Studio shows offline feedback. Set a budget on the Gemini key as well. |
+| `UNLOCK_DIGIT_BOXES` | No | `1` shows digit boxes on the lock screen for a numeric PIN of 4-8 digits. Off by default: the boxes reveal the PIN's length to anyone who opens the page. |
+| `COACH_RULES_FILE` | No | Path to the coach rulebook (`CLAUDE.md`) when it is not next to the server; the build copies it into `.next/standalone` already. |
+| `GEMINI_BASE_URL` | No | Tests only: a stand-in Gemini endpoint. Only `https://` or `http://` on localhost is accepted, because the API key is sent there. |
 | `SITE_URL` | No | Public address for canonical links and share previews (OpenGraph/Twitter). Every page is rendered per request (the Content Security Policy nonce requires it), so a change takes effect on restart. Defaults to `https://app.seyyahname.com` in production. |
 | `PORT` | Set by the panel | Port for `npm start` (default 3000). |
 
@@ -79,16 +83,18 @@ The saved theme preference moves to a new browser key (`seyyahname.theme`), so i
 ## 5. Security
 
 - **The data folder is not reachable from the web:** Next.js only serves `public/` and the build output; `DATA_DIR`, `.env` and `CLAUDE.md` cannot be read from any URL.
-- **Session:** a correct PIN produces an expiring JWT (default 7 days) signed with HS256 via `jose`. Cookie: `seyyahname_session; HttpOnly; Path=/; SameSite=Lax; Secure` (always `Secure` in production and behind HTTPS).
+- **Session:** a correct PIN produces an expiring JWT (default 7 days) signed with HS256 via `jose`. Cookie: `seyyahname_session; HttpOnly; Path=/; SameSite=Lax; Secure` (always `Secure` in production and behind HTTPS). **Archive → Sign out other devices** ends every other session and trusted device at once (it writes `DATA_DIR/.sessions-valid-after`; tokens issued before it stop working), for a lost phone or a shared computer. A session secret shorter than 32 characters is logged as weak at startup. **Lock** also removes the coach chat and unsent writing drafts from that browser.
 - **PIN comparison:** constant-time (`timingSafeEqual`).
 - **Rate limiting:** 5 wrong PINs from one IP lock that IP for 15 minutes; 30 wrong attempts across all IPs lock everyone out for 15 minutes, except trusted devices. A correct PIN also sets `seyyahname_device` (`HttpOnly; Path=/api/auth`, 365 days), which grants no access by itself: that browser skips the global lock and gets its own per-IP count, so strangers' wrong PINs cannot lock the owner out. Changing the PIN or `APP_SESSION_SECRET` revokes these cookies too. With `TRUST_PROXY=1` the IP is the last `X-Forwarded-For` entry, the one added by the reverse proxy (entries written by the client are ignored). Without it the proxy headers are not trusted and every request counts as one address, so a forged header cannot reset the lock.
 - **Cross-site requests:** every request that changes data must carry the `x-requested-with: seyyahname` header; together with the `SameSite=Lax` cookie this blocks cross-site requests.
-- **Saving:** only `profile.json`, `vocabulary.md`, `error_ledger.md` and `sessions/YYYY-MM-DD.md` can be written (at most 1 MB each; `profile.json` must be a valid JSON object). Writes go to a temporary file and are moved into place with an atomic `rename`; a lock file prevents two simultaneous writes; a version number stops two devices from overwriting each other (409 → the latest data is reloaded and the operation retried).
+- **Saving:** only `profile.json`, `vocabulary.md`, `error_ledger.md` and `sessions/YYYY-MM-DD.md` can be written (at most 1 MB each; `profile.json` must be a valid JSON object). Writes go to a temporary file, are flushed to disk (`fsync`) and moved into place with an atomic `rename`; a lock file (holding an owner token) prevents two simultaneous writes, and full reads wait for a save in progress, so a read never mixes two saves; a version number stops two devices from overwriting each other (409 → the latest data is reloaded and the operation retried).
 - **Headers:** `X-Powered-By` is off; `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy` and `Permissions-Policy` (microphone for this site only) are sent. API responses are `no-store` and `noindex`.
 - **Content Security Policy:** `proxy.ts` sends a per-request CSP (`app/src/lib/server/csp.ts`). Scripts run only with that request's nonce (`'strict-dynamic'`, no `unsafe-inline` or `unsafe-eval` in production); the browser connects to and loads images only from the app itself (audio also from `blob:` URLs, for playing back the learner's own recording); plugins (`object-src 'none'`), framing (`frame-ancestors 'none'`), foreign `<base>` URLs (`base-uri 'self'`) and foreign form targets (`form-action 'self'`) are blocked. Styles allow `'unsafe-inline'` (React style attributes and motion). Because the root layout reads the nonce, every page is rendered per request.
 - **HSTS:** in production `next.config.ts` sends `Strict-Transport-Security: max-age=15552000` (180 days, this host only, no `includeSubDomains`), so browsers keep using HTTPS.
+- **AI cost brake:** `/api/chat` and `/api/feedback` together allow 15 Gemini calls per minute and `AI_DAILY_LIMIT` (default 300) in any 24 hours; past that they answer 429 with `Retry-After`, and Studio falls back to offline feedback. Also set a budget on the Gemini key in Google AI Studio.
+- **Coach files edited by hand:** if a table heading in `vocabulary.md` or `error_ledger.md` is renamed, the app finds the table by its columns; if it finds rows it cannot place, it refuses to save that file (an error asks to restore the headings) instead of writing it back without them. An inconsistent `profile.json` edit is repaired without moving a skill to a lower band.
 - **Errors:** unexpected server errors reach the browser only as a generic message (also in the chat stream); the details go to the server log.
-- **Anonymous lock screen:** `/unlock` shows only a PIN field and a sign-in button, with a neutral tab title. Note: for share previews, the page head (invisible meta tags) contains the Seyyahname name and description.
+- **Anonymous lock screen:** `/unlock` shows only a single masked PIN field and a sign-in button, with a neutral tab title, so it does not reveal whether the PIN is numeric or how long it is (`UNLOCK_DIGIT_BOXES=1` brings back digit boxes for a numeric PIN). Note: for share previews, the page head (invisible meta tags) contains the Seyyahname name and description.
 
 ## 6. Updating
 

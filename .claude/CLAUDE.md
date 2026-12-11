@@ -35,7 +35,7 @@ here instead; this file is read by Claude Code only.
 - `npm run typecheck`: `tsc --noEmit`. `noUnusedLocals` and `noUnusedParameters` are on and act as the lint gate
   (there is no ESLint config).
 - Environment: `APP_SECRET_PIN`, `APP_SESSION_SECRET`, `SESSION_DAYS`, `DATA_DIR`, `GEMINI_API_KEY`, `GEMINI_MODEL`,
-  `GEMINI_BASE_URL`, `COACH_RULES_FILE`, `PORT`, and `SITE_URL` (read at runtime; defaults to
+  `GEMINI_BASE_URL`, `COACH_RULES_FILE`, `TRUST_PROXY`, `AI_DAILY_LIMIT`, `UNLOCK_DIGIT_BOXES`, `PORT`, and `SITE_URL` (read at runtime; defaults to
   `https://app.seyyahname.com` in production). See `app/.env.example`; never commit a real `.env`.
 
 ## Local development
@@ -45,7 +45,8 @@ here instead; this file is read by Claude Code only.
   file. `GEMINI_API_KEY` is optional (without it the Coach chat is off and offline feedback runs).
 - `DATA_DIR=data`: `app/data/` is created from the templates on first run and is git-ignored. Never download or edit
   the production learner data.
-- CI uses Node 22; local development on Node 24 also works (`engines` is `>=22`: `@google/genai` 3 needs it).
+- CI uses Node 22; local development on Node 24 also works (`engines` is `>=22.18`: `@google/genai` 3 needs 22,
+  and `npm test` runs `.ts` files directly, which needs 22.18 without a flag). `.nvmrc` at the root says `22`.
 - `npm start` (standalone) does not read `.env.local`; pass variables on the command line. Production cookies are
   `Secure`: Chrome accepts that on localhost, Safari may not.
 - To test signed-in routes, `POST /api/auth` with `{"pin": …}` and the `x-requested-with: seyyahname` header, then

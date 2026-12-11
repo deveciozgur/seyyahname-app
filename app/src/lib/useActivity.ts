@@ -45,3 +45,15 @@ export function writeStored(key, value) {
     /* storage unavailable (private mode) */
   }
 }
+
+/**
+ * Removes what the learner wrote from this browser (the coach chat and unsent writing drafts), for Lock.
+ * Display preferences (theme, selected skill, panels) stay.
+ */
+export function clearLearnerText() {
+  try {
+    for (const key of Object.keys(localStorage)) if (key === 'coach.chat' || key.startsWith('coach.draft.')) localStorage.removeItem(key);
+  } catch {
+    /* storage unavailable (private mode) */
+  }
+}

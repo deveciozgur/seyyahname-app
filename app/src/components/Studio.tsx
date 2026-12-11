@@ -9,14 +9,19 @@ import { THEMES } from '@/data/tasks-themes';
 import { BANDS, FUNCTIONS, LEVELS, MASTERY, SKILLS, bandLevel, nextBand } from '@/lib/cefr';
 import { tasksFor } from '@/data/tasks';
 import { readStored, writeStored } from '@/lib/useActivity';
-import { SKILL_ICONS, Segmented, LevelBadge, Button } from './ui';
+import { SKILL_ICONS, Segmented, LevelBadge, Button, Skeleton } from './ui';
 import { fnLabel, skillLabel } from '@/lib/labels';
 import { FunctionSlots } from './Sidebar';
 import WarmUp, { CurriculumWords } from './WarmUp';
+import dynamic from 'next/dynamic';
 import ReadingModule from './ReadingModule';
-import WritingModule from './WritingModule';
-import ListeningModule from './ListeningModule';
-import SpeakingModule from './SpeakingModule';
+
+// Reading opens by default and ships with the page; the other skills load when first picked (smaller first
+// load, mainly on phones). The placeholder keeps the module's height, so nothing jumps when it arrives.
+const loading = () => <Skeleton className="h-[480px] w-full" />;
+const WritingModule = dynamic(() => import('./WritingModule'), { loading });
+const ListeningModule = dynamic(() => import('./ListeningModule'), { loading });
+const SpeakingModule = dynamic(() => import('./SpeakingModule'), { loading });
 
 const MODULES = { reading: ReadingModule, writing: WritingModule, listening: ListeningModule, speaking: SpeakingModule };
 const BLURBS = {

@@ -4,6 +4,26 @@ Notable changes to Seyyahname. Newest first; dates are YYYY-MM-DD.
 
 ## 2026-12-11
 
+### Security
+- AI cost brake: `/api/chat` and `/api/feedback` share a limit of 15 Gemini calls per minute and `AI_DAILY_LIMIT`
+  (default 300) in any 24 hours, answered with 429 and `Retry-After`; Studio then uses offline feedback.
+- **Archive → Sign out other devices** (`DELETE /api/auth?all=1`, signed in): every session and trusted-device token
+  issued before it stops working (`DATA_DIR/.sessions-valid-after`); this browser gets fresh cookies.
+- **Lock** also clears the coach chat and unsent writing drafts from the browser's storage.
+- Lock screen: a single masked PIN field by default, so the page no longer shows whether the PIN is numeric or how
+  long it is (`UNLOCK_DIGIT_BOXES=1` brings back the digit boxes).
+- The write lock holds an owner token, and a process removes it only while it still owns it; full reads wait for a
+  save in progress.
+- `GEMINI_BASE_URL` (tests) is accepted only as `https://` or `http://` on localhost, since the API key is sent there;
+  a session secret under 32 characters is logged as weak at startup.
+- The page gate's matcher skips only the exact public files (icons, `robots.txt`, share images), so a page path
+  that merely starts with `icon` or `favicon` is no longer let through without the PIN.
+- Gemini errors: for an unexpected failure the browser gets a generic `Gemini error (<status>). Please try again`
+  message instead of Gemini's raw error text; the details are logged on the server (`geminiMessage` in
+  `app/src/lib/server/gemini.ts`).
+- Feedback: the Gemini request stops when the client disconnects (`req.signal` is passed to
+  `generateFeedbackJson` as `abortSignal`), with tests for both.
+
 ### App
 - Saving: when an operation or its save fails for a reason other than a version conflict (offline, server busy,
   session expired, file too large), the in-memory coach files are rolled back to how they were before it. A retry
@@ -34,25 +54,38 @@ Notable changes to Seyyahname. Newest first; dates are YYYY-MM-DD.
   chat without a key, `proxy.ts` redirects and CSP) and AI feedback (`feedback.test.ts`). The route files and
   `proxy.ts` import with relative `.ts` paths so Node's test runner can load them; `npm test` loads
   `scripts/test-hooks.mjs`, which maps `next/server` for Node.
+- Hand-edited coach files: a renamed table heading in `vocabulary.md` or `error_ledger.md` no longer empties the
+  table; the app finds it by its columns. If a file has table rows the app cannot place, saving it stops with a 409
+  and a message instead of dropping them (`assertRowsRecognised` in `app/src/lib/core/store.ts`,
+  `table-guard.test.ts`).
+- `profile.json` repair: a hand edit that makes a skill band disagree with its level no longer moves the learner
+  down, and broken `history`, `progress`, `interests`, `stats` or `metrics` values are reset to empty instead of
+  breaking later saves.
+- Saves are flushed to disk (`fsync`) before the atomic rename.
+- SM-2: a review interval that is not on the ladder (a hand-edited `2d` or `10d`) moves to the next ladder step
+  instead of jumping to about 75 days.
+- Reliability: QuickPlay clears its timer when it closes and offers "Save this round" again when the save fails; the
+  Speaking module turns the microphone off if it closes while permission is pending, stops restarting recognition
+  after a fatal error, and releases recordings it no longer shows; the refresh on focus no longer leaves an
+  unhandled rejection.
+- Speed: the app frame subscribes only to the chat's actions, so it no longer re-renders on every streamed chunk,
+  and each chat message parses its Markdown once (memoised). Writing, Listening and Speaking load when first opened
+  (`next/dynamic`), with a placeholder of the same height.
+- Accessibility: disabled chat, Writing and Speaking buttons say why they are disabled (`aria-describedby`); the
+  live transcript no longer announces every interim word; the recording waveform animates only while recording and
+  stands still under reduced motion.
+- `engines` is `>=22.18` (the test runner loads `.ts` files directly); `.nvmrc` says 22.
 
 ### Docs
+- `app/README.md`, `DEPLOYMENT.md`, `app/.env.example`: `TRUST_PROXY`, `AI_DAILY_LIMIT`, `UNLOCK_DIGIT_BOXES`,
+  `COACH_RULES_FILE` and `GEMINI_BASE_URL`; the Security section covers the new protections. Changelog dates now
+  match the commits: the former 2026-12-10 entry is part of this one (Security, above), and the former 2026-12-08
+  entry is now 2026-12-10.
 - `DEPLOYMENT.md`: rollback-friendly update steps, health check, backup download and restore, trusted-device cookie,
   CI trigger wording (pushes to `main` and pull requests).
 - `PROJECT_HEALTH_AUDIT.md`: full project health audit (score 63/100) with a prioritised remediation plan.
 
 ## 2026-12-10
-
-### Security
-- Gemini errors: for an unexpected failure the browser gets a generic `Gemini error (<status>). Please try again`
-  message instead of Gemini's raw error text; the details are logged on the server (`geminiMessage` in
-  `app/src/lib/server/gemini.ts`).
-
-### App
-- Feedback: the Gemini request stops when the client disconnects (`req.signal` is passed to
-  `generateFeedbackJson` as `abortSignal`).
-- Tests for the generic Gemini error message and for stopping the feedback request on abort.
-
-## 2026-12-08
 
 ### Security
 - PIN lock: `X-Forwarded-For` / `X-Real-IP` are used only with the new `TRUST_PROXY=1` setting. Without a proxy a

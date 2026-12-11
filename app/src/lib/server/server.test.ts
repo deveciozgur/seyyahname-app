@@ -6,15 +6,40 @@ import os from 'node:os';
 import path from 'node:path';
 import { createStorage } from './storage.ts';
 import { createSessionToken, verifySessionToken } from './session.ts';
-import { GLOBAL_MAX_FAILS, MAX_FAILS, WINDOW_MS, clientIp, createLimiter } from './rate-limit.ts';
+import { AI_PER_MINUTE, GLOBAL_MAX_FAILS, MAX_FAILS, WINDOW_MS, aiBusyMessage, clientIp, createAiQuota, createLimiter } from './rate-limit.ts';
 import { curriculumContext } from './coach-prompt.ts';
 import { GeminiError, chatContents, geminiMessage, generateFeedbackJson } from './gemini.ts';
 import { contentSecurityPolicy, createNonce } from './csp.ts';
 import { readBodyText, readJsonObject } from './body.ts';
-import { APP_VERSION, configProblem } from './env.ts';
+import { APP_VERSION, configProblem, isSafeBaseUrl } from './env.ts';
 import http from 'node:http';
 
 const tmp = () => fs.mkdtemp(path.join(os.tmpdir(), 'seyyahname-'));
+
+test('AI quota: a per-minute burst limit and a rolling daily limit, with the wait time', () => {
+  let t = 1_000_000;
+  const quota = createAiQuota(() => 20, () => t);
+  for (let i = 0; i < AI_PER_MINUTE; i++) assert.equal(quota.take(), 0);
+  const wait = quota.take();
+  assert.ok(wait > 0 && wait <= 60_000, 'the 16th call in a minute waits');
+  assert.match(aiBusyMessage(wait), /seconds/);
+  t += 61_000;
+  for (let i = AI_PER_MINUTE; i < 20; i++) assert.equal(quota.take(), 0);
+  const day = quota.take();
+  assert.ok(day > 60_000, 'the daily limit waits until the oldest call is 24 hours old');
+  assert.match(aiBusyMessage(day), /Today's AI limit/);
+  t += 24 * 60 * 60 * 1000;
+  assert.equal(quota.take(), 0, 'calls older than 24 hours no longer count');
+});
+
+test('GEMINI_BASE_URL: only https or http on loopback receive the API key', () => {
+  assert.equal(isSafeBaseUrl('https://proxy.example.com/v1'), true);
+  assert.equal(isSafeBaseUrl('http://127.0.0.1:8080'), true);
+  assert.equal(isSafeBaseUrl('http://localhost:9'), true);
+  assert.equal(isSafeBaseUrl('http://evil.example.com'), false);
+  assert.equal(isSafeBaseUrl('ftp://localhost'), false);
+  assert.equal(isSafeBaseUrl('not a url'), false);
+});
 
 test('storage bootstraps an empty data folder from the templates', async () => {
   const dir = path.join(await tmp(), 'data');

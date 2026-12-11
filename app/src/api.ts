@@ -59,6 +59,11 @@ export const api = {
     files.loaded = false;
   },
 
+  /** Signs out every other browser and device; this one stays signed in with fresh cookies. */
+  async signOutEverywhere() {
+    await request<VerifyResponse>('/api/auth?all=1', { method: 'DELETE' });
+  },
+
   profile: () => read(() => store.readProfile()),
   /** Adds or removes one interest on the latest saved profile (a merge, so nothing else is overwritten). */
   toggleInterest: (theme: string) =>

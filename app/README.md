@@ -61,9 +61,14 @@ Environment variables (hosting panel, or `app/.env` / `.env.local`). Template: `
 |---|---|---|
 | `APP_SECRET_PIN` | none | Lock-screen PIN. Required: without it the API answers 503 |
 | `APP_SESSION_SECRET` | empty | Signs the session JWT (HS256, with the PIN); rotate it to sign everyone out |
-| `SESSION_DAYS` | `7` | Session length |
+| `SESSION_DAYS` | `7` | Session length (at most 90) |
+| `TRUST_PROXY` | empty | `1` behind a reverse proxy that appends the visitor address to `X-Forwarded-For`; without it the PIN lock counts every visitor as one address |
 | `GEMINI_API_KEY` | none | Enables the Coach chat and AI feedback |
 | `GEMINI_MODEL` | `gemini-flash-latest` | Gemini model id |
+| `AI_DAILY_LIMIT` | `300` | Gemini calls allowed in any 24 hours (plus 15 per minute); past it the app answers 429 and Studio uses offline feedback |
+| `UNLOCK_DIGIT_BOXES` | empty | `1`: digit boxes on the lock screen for a numeric PIN (reveals its length) |
+| `COACH_RULES_FILE` | `CLAUDE.md` next to the server or one folder up | Path to the coach rulebook |
+| `GEMINI_BASE_URL` | Google | Tests only; `https://` or `http://localhost` |
 | `DATA_DIR` | `data` | State files; relative to the app folder (also for the standalone server) or absolute |
 | `SITE_URL` | `https://app.seyyahname.com` (production build), `http://localhost:$PORT` (dev) | Public origin for canonical / OpenGraph / Twitter links; read at runtime (pages render per request) |
 | `PORT` | `3000` | Port of `npm start` |

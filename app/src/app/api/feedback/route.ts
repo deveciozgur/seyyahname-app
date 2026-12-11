@@ -5,7 +5,7 @@ import type { FeedbackRequest, FeedbackResponse } from '../../../lib/api-contrac
 import { feedbackInstruction } from '../../../lib/server/coach-prompt.ts';
 import { env } from '../../../lib/server/env.ts';
 import { generateFeedbackJson } from '../../../lib/server/gemini.ts';
-import { HttpError, assertAuthenticated, assertSameApp, handle, json, readJson, storage } from '../../../lib/server/http.ts';
+import { HttpError, assertAiQuota, assertAuthenticated, assertSameApp, handle, json, readJson, storage } from '../../../lib/server/http.ts';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 120;
@@ -18,6 +18,7 @@ export function POST(req: NextRequest) {
     const body = await readJson<FeedbackRequest>(req, 256 * 1024);
     const prompt = typeof body.prompt === 'string' ? body.prompt.slice(0, 20000) : '';
     if (!prompt) throw new HttpError('prompt is required.', 400);
+    assertAiQuota();
     const schema = body.schema && typeof body.schema === 'object' && !Array.isArray(body.schema) ? body.schema : undefined;
     const result = await generateFeedbackJson(feedbackInstruction(await storage().readProfile()), prompt, schema, req.signal);
     return json<FeedbackResponse>(result);

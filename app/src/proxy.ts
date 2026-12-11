@@ -34,6 +34,7 @@ export async function proxy(req: NextRequest) {
 }
 
 export const config = {
-  // Everything except the API, build assets and public metadata files.
-  matcher: ['/((?!api/|_next/static|_next/image|icon.svg|apple-icon|robots.txt|opengraph-image|twitter-image|favicon.ico).*)'],
+  // Everything except the API, build assets and the public metadata files. The file names end in `$`, so a path
+  // that only starts with one (/apple-iconX) is still gated and gets the CSP.
+  matcher: ['/((?!api/|_next/static/|_next/image|icon\\.svg$|apple-icon$|robots\\.txt$|opengraph-image$|twitter-image$|favicon\\.ico$).*)'],
 };

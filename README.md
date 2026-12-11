@@ -28,7 +28,7 @@ The repository holds the web app (`app/`), the marketing page for seyyahname.com
 
 ## Installation & Usage
 
-Requires Node.js 22 or later (22 LTS recommended).
+Requires Node.js 22.18 or later (22 LTS recommended; `.nvmrc` says 22).
 
 ```bash
 cd app

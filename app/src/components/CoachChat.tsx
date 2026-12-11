@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { PaperPlaneRight, Stop, Sparkle, ArrowCounterClockwise, ChatsCircle } from '@phosphor-icons/react';
 import { streamChat } from '@/api';
 import type { ChatMessage } from '@/lib/api-contract';
@@ -28,18 +28,23 @@ function loadHistory() {
   }
 }
 
-type ChatState = {
-  messages: ChatMessage[];
-  draft: string;
+type ChatActions = {
   setDraft: (text: string) => void;
-  busy: boolean;
-  error: string | null;
   send: (text: string) => void;
   stop: () => void;
   clear: () => void;
 };
+type ChatState = ChatActions & {
+  messages: ChatMessage[];
+  draft: string;
+  busy: boolean;
+  error: string | null;
+};
 
+// Two contexts: the state changes with every streamed chunk, the actions never do. Components that only act
+// on the chat (the app frame's "Role-play with the coach") read the actions and skip the re-renders.
 const ChatContext = createContext<ChatState | null>(null);
+const ChatActionsContext = createContext<ChatActions | null>(null);
 
 /**
  * The conversation lives here, above the pages: the messages, the draft and a running stream survive
@@ -66,11 +71,18 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
   }, [messages, busy, loaded]);
   useEffect(() => () => abort.current?.abort(), []);
 
+  // send reads the latest messages through refs, so its identity (and the actions context) stays stable.
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
+  const busyRef = useRef(busy);
+  busyRef.current = busy;
+
   const send = useCallback(
     async (text: string) => {
       const content = text.trim();
-      if (!content || busy) return;
-      const history: ChatMessage[] = [...messages, { role: 'user', content }];
+      if (!content || busyRef.current) return;
+      busyRef.current = true;
+      const history: ChatMessage[] = [...messagesRef.current, { role: 'user', content }];
       setMessages([...history, { role: 'assistant', content: '' }]);
       setDraft('');
       setError(null);
@@ -93,24 +105,25 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
         if (e.name !== 'AbortError') setError(e.message);
         setMessages((ms) => (ms.at(-1)?.content ? ms : ms.slice(0, -1)));
       } finally {
+        busyRef.current = false;
         setBusy(false);
         abort.current = null;
       }
     },
-    [busy, messages],
+    [],
   );
 
-  const value = useMemo<ChatState>(
-    () => ({ messages, draft, setDraft, busy, error, send, stop: () => abort.current?.abort(), clear: () => setMessages([]) }),
-    [messages, draft, busy, error, send],
-  );
+  const actions = useMemo<ChatActions>(() => ({ setDraft, send, stop: () => abort.current?.abort(), clear: () => setMessages([]) }), [send]);
+  const value = useMemo<ChatState>(() => ({ ...actions, messages, draft, busy, error }), [actions, messages, draft, busy, error]);
   return (
-    <ChatContext.Provider value={value}>
-      {children}
-      <p className="sr-only" role="status" aria-atomic="true">
-        {announcement}
-      </p>
-    </ChatContext.Provider>
+    <ChatActionsContext.Provider value={actions}>
+      <ChatContext.Provider value={value}>
+        {children}
+        <p className="sr-only" role="status" aria-atomic="true">
+          {announcement}
+        </p>
+      </ChatContext.Provider>
+    </ChatActionsContext.Provider>
   );
 }
 
@@ -119,6 +132,26 @@ export function useChat(): ChatState {
   if (!ctx) throw new Error('useChat must be used inside <ChatProvider>');
   return ctx;
 }
+
+/** The chat's actions only: stable, so the caller does not re-render while a reply streams. */
+export function useChatActions(): ChatActions {
+  const ctx = useContext(ChatActionsContext);
+  if (!ctx) throw new Error('useChatActions must be used inside <ChatProvider>');
+  return ctx;
+}
+
+/** One message. Memoised, so a streamed chunk re-parses only the reply it belongs to, not the whole history. */
+const Message = memo(function Message({ role, content, docked }: { role: ChatMessage['role']; content: string; docked: boolean }) {
+  const html = useMemo(() => (role === 'assistant' && content ? (marked.parse(content) as string) : ''), [role, content]);
+  if (role === 'user') {
+    return <div className={`ml-auto max-w-[85%] rounded-[12px] rounded-br-[4px] border border-line-strong bg-sunk px-3.5 py-2.5 whitespace-pre-wrap [overflow-wrap:anywhere] text-ink ${docked ? 'text-[14px]' : ''}`}>{content}</div>;
+  }
+  return (
+    <div className={`prose-session max-w-[65ch] ${docked ? 'text-[14px]' : 'text-[15px]'}`}>
+      {content ? <div dangerouslySetInnerHTML={{ __html: html }} /> : <span className="inline-block h-4 w-2 animate-pulse bg-ink-3" aria-label="The coach is typing" />}
+    </div>
+  );
+});
 
 /**
  * The chat view. docked: the persistent right-hand column on wide screens (full height, its own scroll);
@@ -144,16 +177,25 @@ export default function CoachChat({ llm, docked = false }: { llm: boolean; docke
     else if (messages.length) end.current?.scrollIntoView({ block: 'end' });
   }, [messages, docked]);
 
+  // Disabled controls point here (aria-describedby) to say why they are disabled.
+  const ids = docked ? { offline: 'chat-offline-docked', send: 'chat-send-note-docked', newChat: 'chat-new-note-docked' } : { offline: 'chat-offline', send: 'chat-send-note', newChat: 'chat-new-note' };
   const offline = !llm && (
-    <p className={`rounded-xl border border-dashed border-line-strong px-4 py-3 text-ink-2 ${docked ? 'mx-4 mt-3 text-[12.5px]' : 'text-sm'}`}>
+    <p id={ids.offline} className={`rounded-xl border border-dashed border-line-strong px-4 py-3 text-ink-2 ${docked ? 'mx-4 mt-3 text-[12.5px]' : 'text-sm'}`}>
       The AI coach is offline. Add <code className="font-mono">GEMINI_API_KEY</code> to the server environment variables (or the <code className="font-mono">.env</code> file). Studio tasks keep working with offline feedback.
     </p>
   );
 
   const newChat = messages.length > 0 && (
-    <Button variant="ghost" size="sm" onClick={clear} disabled={busy}>
-      <ArrowCounterClockwise size={14} /> New chat
-    </Button>
+    <>
+      <Button variant="ghost" size="sm" onClick={clear} disabled={busy} aria-describedby={busy ? ids.newChat : undefined}>
+        <ArrowCounterClockwise size={14} /> New chat
+      </Button>
+      {busy && (
+        <span id={ids.newChat} className="sr-only">
+          Available when the reply is finished.
+        </span>
+      )}
+    </>
   );
 
   const feed = (
@@ -165,24 +207,14 @@ export default function CoachChat({ llm, docked = false }: { llm: boolean; docke
           </p>
           <div className={docked ? 'flex flex-col gap-2' : 'flex flex-wrap gap-2'}>
             {STARTERS.map((s) => (
-              <button key={s} onClick={() => send(s)} disabled={!llm} className={`rounded-full border border-line-strong px-4 py-2 text-left hover:border-ink disabled:cursor-not-allowed disabled:text-ink-3 disabled:hover:border-line-strong ${docked ? 'rounded-[12px] text-[13px]' : 'text-sm'}`}>
+              <button key={s} onClick={() => send(s)} disabled={!llm} aria-describedby={!llm ? ids.offline : undefined} className={`rounded-full border border-line-strong px-4 py-2 text-left hover:border-ink disabled:cursor-not-allowed disabled:text-ink-3 disabled:hover:border-line-strong ${docked ? 'rounded-[12px] text-[13px]' : 'text-sm'}`}>
                 {s}
               </button>
             ))}
           </div>
         </div>
       ) : (
-        messages.map((m, i) =>
-          m.role === 'user' ? (
-            <div key={i} className={`ml-auto max-w-[85%] rounded-[12px] rounded-br-[4px] border border-line-strong bg-sunk px-3.5 py-2.5 whitespace-pre-wrap [overflow-wrap:anywhere] text-ink ${docked ? 'text-[14px]' : ''}`}>
-              {m.content}
-            </div>
-          ) : (
-            <div key={i} className={`prose-session max-w-[65ch] ${docked ? 'text-[14px]' : 'text-[15px]'}`}>
-              {m.content ? <div dangerouslySetInnerHTML={{ __html: marked.parse(m.content) }} /> : <span className="inline-block h-4 w-2 animate-pulse bg-ink-3" aria-label="The coach is typing" />}
-            </div>
-          ),
-        )
+        messages.map((m, i) => <Message key={i} role={m.role} content={m.content} docked={docked} />)
       )}
       <div ref={end} />
     </div>
@@ -219,6 +251,7 @@ export default function CoachChat({ llm, docked = false }: { llm: boolean; docke
           }}
           placeholder={llm ? 'Write in English, press Enter to send' : 'The AI coach is offline'}
           disabled={!llm}
+          aria-describedby={!llm ? ids.offline : undefined}
           className={`min-h-12 flex-1 resize-none rounded-xl bg-sunk outline-none focus:ring-2 focus:ring-line-strong ${docked ? 'px-3 py-2.5 text-[14px]' : 'px-4 py-3'}`}
         />
         {busy ? (
@@ -226,9 +259,14 @@ export default function CoachChat({ llm, docked = false }: { llm: boolean; docke
             <Stop size={16} /> {!docked && <span className="hidden sm:inline">Stop</span>}
           </Button>
         ) : (
-          <Button type="submit" disabled={!draft.trim() || !llm} aria-label="Send" className={docked ? 'w-10 px-0' : ''}>
-            <PaperPlaneRight size={16} /> {!docked && <span className="hidden sm:inline">Send</span>}
-          </Button>
+          <>
+            <Button type="submit" disabled={!draft.trim() || !llm} aria-label="Send" aria-describedby={!llm ? ids.offline : !draft.trim() ? ids.send : undefined} className={docked ? 'w-10 px-0' : ''}>
+              <PaperPlaneRight size={16} /> {!docked && <span className="hidden sm:inline">Send</span>}
+            </Button>
+            <span id={ids.send} className="sr-only">
+              Write a message first.
+            </span>
+          </>
         )}
       </form>
     </>

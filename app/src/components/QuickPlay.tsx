@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Coffee, ArrowRight, ArrowCounterClockwise, GameController, Airplane, Cpu, Palette, House } from '@phosphor-icons/react';
 import { api } from '@/api';
@@ -63,22 +63,42 @@ export default function QuickPlay({ profile, reason, onSaved, onExit }) {
   const [picked, setPicked] = useState(null);
   const [correct, setCorrect] = useState(0);
   const [result, setResult] = useState(null);
+  const [saveError, setSaveError] = useState('');
   const done = i >= round.length;
+  // The pause after a pick must not fire after the panel is gone (mode switched off mid-round).
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      if (timer.current) clearTimeout(timer.current);
+    };
+  }, []);
 
-  async function pick(idx) {
+  async function save(nextCorrect: number) {
+    setSaveError('');
+    try {
+      const r = await api.quickPlay({ correct: nextCorrect, total: round.length, theme: round[0].theme });
+      if (!mounted.current) return;
+      setResult(r);
+      onSaved?.(r);
+    } catch (err) {
+      if (mounted.current) setSaveError(`${err.message || 'The round could not be saved.'} Your answers are still here; try saving again.`);
+    }
+  }
+
+  function pick(idx) {
     if (picked !== null) return;
     setPicked(idx);
     const ok = idx === round[i].answer;
     const nextCorrect = correct + (ok ? 1 : 0);
     setCorrect(nextCorrect);
-    setTimeout(async () => {
+    timer.current = setTimeout(() => {
+      timer.current = null;
       setPicked(null);
       setI((n) => n + 1);
-      if (i + 1 >= round.length) {
-        const r = await api.quickPlay({ correct: nextCorrect, total: round.length, theme: round[0].theme });
-        setResult(r);
-        onSaved?.(r);
-      }
+      if (i + 1 >= round.length) save(nextCorrect);
     }, ok ? 650 : 1300);
   }
 
@@ -87,6 +107,7 @@ export default function QuickPlay({ profile, reason, onSaved, onExit }) {
     setI(0);
     setCorrect(0);
     setResult(null);
+    setSaveError('');
   }
 
   return (
@@ -152,7 +173,17 @@ export default function QuickPlay({ profile, reason, onSaved, onExit }) {
               {correct} / {round.length}. {correct >= 4 ? 'You’re on a roll.' : correct >= 2 ? 'Nice and easy. That still counts.' : 'You showed up, and that’s what builds the habit.'}
             </p>
             {result && <WinsBurst motivation={result.motivation} />}
+            {saveError && (
+              <p className="text-[13px] text-brick" role="alert">
+                {saveError}
+              </p>
+            )}
             <div className="flex flex-wrap gap-2">
+              {saveError && (
+                <Button variant="secondary" onClick={() => save(correct)}>
+                  Save this round
+                </Button>
+              )}
               <Button onClick={again}>
                 <ArrowCounterClockwise size={16} /> One more round
               </Button>

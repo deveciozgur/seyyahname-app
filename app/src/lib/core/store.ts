@@ -13,7 +13,7 @@
 // - Sessions: a 5-line summary at the top of each day's file, refreshed after every activity.
 
 
-import { findTable, parseBulletList, renderRow } from './markdown.ts';
+import { findTable, parseBulletList, parseTables, renderRow } from './markdown.ts';
 import { onActivity, onQuickPlay, onReview } from './motivation.ts';
 import { normalizeProfile, overallBand, validateProfile } from './schema.ts';
 import { addDays, intervalDays, preview, schedule, toQuality } from './srs.ts';
@@ -58,6 +58,12 @@ function exclusive<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 async function writeAtomic(target: string, content: string) {
+  // The table files are rewritten from what the readers found; refuse if the file holds rows they could not place.
+  const tables = TABLE_FILES[target];
+  if (tables) {
+    const md = await readText(target);
+    assertRowsRecognised(target, md, tables(md));
+  }
   await storage().write(target, content);
 }
 
@@ -86,6 +92,33 @@ function tableObjects(table, schema) {
   if (!table) return [];
   const idx = schema.map((f) => table.headers.findIndex((h) => [f.header, ...(f.aliases ?? [])].some((name) => headerKey(name) === headerKey(h))));
   return table.rows.map((cells) => Object.fromEntries(schema.map((f, i) => [f.key, idx[i] === -1 ? '' : (cells[idx[i]] ?? '')])));
+}
+
+const hasColumn = (table, field) => table.headers.some((h) => [field.header, ...(field.aliases ?? [])].some((name) => headerKey(name) === headerKey(h)));
+
+/**
+ * The table under `heading` if it has the schema's `marker` columns, or else (a heading renamed by hand) the first
+ * table that has them. Without the fallback a renamed heading would read as an empty table and the next save would
+ * write the file back without its rows.
+ */
+function locateTable(md, heading, schema, markers: string[]) {
+  const fields = schema.filter((f) => markers.includes(f.key));
+  const fits = (t) => fields.every((f) => hasColumn(t, f));
+  const byHeading = findTable(md, heading);
+  if (byHeading && fits(byHeading)) return byHeading;
+  return parseTables(md).find(fits) ?? null;
+}
+
+/**
+ * Refuses to rewrite a coach file whose table rows the app cannot place: better a clear error than a file saved
+ * back without the learner's vocabulary or ledger. `found` are the tables the reader used; any other table with
+ * rows blocks the write.
+ */
+function assertRowsRecognised(name: string, md: string, found) {
+  const known = new Set(found.filter(Boolean).map((t) => t.start));
+  if (parseTables(md).some((t) => t.rows.length > 0 && !known.has(t.start))) {
+    throw Object.assign(new Error(`${name} has table rows the app does not recognise (renamed headings or columns?), so it was not saved. Restore the original headings and try again.`), { status: 409 });
+  }
 }
 
 function renderTable(schema, objs) {
@@ -191,9 +224,11 @@ function withSrsDefaults(r) {
   return { ...r, stage, mastered, next, ease, reps };
 }
 
+const vocabTable = (md) => locateTable(md, VOCAB_HEADING, VOCAB_SCHEMA, ['original']);
+
 async function loadVocabulary() {
   const md = await readText(file('vocabulary.md'));
-  return tableObjects(findTable(md, VOCAB_HEADING), VOCAB_SCHEMA).map(withSrsDefaults);
+  return tableObjects(vocabTable(md), VOCAB_SCHEMA).map(withSrsDefaults);
 }
 
 const isDue = (r, day = today()) => r.next <= day;
@@ -310,6 +345,15 @@ const RESOLVED_SCHEMA = [
   { key: 'resolvedOn', header: 'Resolved On' },
 ];
 
+const activeTable = (md) => locateTable(md, ACTIVE_HEADING, ACTIVE_SCHEMA, ['before', 'count']);
+const resolvedTable = (md) => locateTable(md, RESOLVED_HEADING, RESOLVED_SCHEMA, ['before', 'resolvedOn']);
+
+/** The tables each Markdown coach file is read from, for the write guard in writeAtomic. */
+const TABLE_FILES = {
+  'vocabulary.md': (md) => [vocabTable(md)],
+  'error_ledger.md': (md) => [activeTable(md), resolvedTable(md)],
+};
+
 function renderLedger({ active, resolved, watchlist }) {
   return `# Error Ledger
 
@@ -333,8 +377,8 @@ ${watchlist.map((w) => `- ${w}`).join('\n')}
 
 export async function readErrors() {
   const md = await readText(file('error_ledger.md'));
-  const active = tableObjects(findTable(md, ACTIVE_HEADING), ACTIVE_SCHEMA).map((r) => ({ ...r, count: Number(r.count) || 0, streak: Number(r.streak) || 0 }));
-  const resolved = tableObjects(findTable(md, RESOLVED_HEADING), RESOLVED_SCHEMA);
+  const active = tableObjects(activeTable(md), ACTIVE_SCHEMA).map((r) => ({ ...r, count: Number(r.count) || 0, streak: Number(r.streak) || 0 }));
+  const resolved = tableObjects(resolvedTable(md), RESOLVED_SCHEMA);
   const watchlist = parseBulletList(md, 'Watchlist');
   return { active, resolved, watchlist };
 }

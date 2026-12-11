@@ -26,19 +26,40 @@ function useRecorder({ lang }) {
   const active = useRef(false);
   const startedAt = useRef(0);
   const timer = useRef(null);
+  const mounted = useRef(true);
+  // The latest recording URL, revoked when it is replaced and on unmount (blob URLs hold the audio in memory).
+  const urlRef = useRef<string | null>(null);
+  const setRecordingUrl = (url: string | null) => {
+    if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+    urlRef.current = url;
+    setAudioUrl(url);
+  };
 
-  useEffect(() => () => stop(), []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      stop();
+      if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+      urlRef.current = null;
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function start() {
+    if (active.current) return;
     setError(null);
     setInterim('');
-    if (audioUrl) URL.revokeObjectURL(audioUrl);
-    setAudioUrl(null);
+    setRecordingUrl(null);
     active.current = true;
 
     // Microphone: feeds the waveform and the self-review recording.
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      // Stop was pressed, or the page left, while the permission prompt was open: release the mic at once.
+      if (!active.current || !mounted.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
       const ctx = new AudioContext();
       const node = ctx.createAnalyser();
       node.fftSize = 1024;
@@ -51,7 +72,7 @@ function useRecorder({ lang }) {
       mr.ondataavailable = (e) => e.data.size && chunks.push(e.data);
       mr.onstop = () => {
         stream.getTracks().forEach((t) => t.stop());
-        setAudioUrl(URL.createObjectURL(new Blob(chunks, { type: mr.mimeType })));
+        if (mounted.current) setRecordingUrl(URL.createObjectURL(new Blob(chunks, { type: mr.mimeType })));
       };
       mr.start();
       media.current = mr;
@@ -63,8 +84,10 @@ function useRecorder({ lang }) {
       }
     }
 
+    if (!active.current) return;
     if (Recognition) {
       const r = new Recognition();
+      let fatal = false;
       r.lang = lang;
       r.continuous = true;
       r.interimResults = true;
@@ -80,10 +103,19 @@ function useRecorder({ lang }) {
       };
       r.onerror = (e) => {
         if (e.error === 'no-speech' || e.error === 'aborted') return;
+        // Anything else (permission, network, no microphone) would fail again on restart: stop listening.
+        fatal = true;
         setError(e.error === 'not-allowed' ? 'Speech recognition permission was denied.' : e.error === 'network' ? 'Live transcription in Chrome needs an internet connection.' : `Speech recognition error: ${e.error}`);
       };
       // Chrome ends recognition after a silence; keep listening until Stop.
-      r.onend = () => active.current && r.start();
+      r.onend = () => {
+        if (!active.current || fatal) return;
+        try {
+          r.start();
+        } catch {
+          /* already started again */
+        }
+      };
       r.start();
       rec.current = r;
     }
@@ -111,8 +143,7 @@ function useRecorder({ lang }) {
     stop();
     setFinalText('');
     setElapsed(0);
-    if (audioUrl) URL.revokeObjectURL(audioUrl);
-    setAudioUrl(null);
+    setRecordingUrl(null);
   }
 
   return { recording, finalText, setFinalText, interim, elapsed, audioUrl, analyser, error, start, stop, reset };
@@ -150,6 +181,7 @@ export default function SpeakingModule({ level, tasks, onActivitySaved, passedId
   const activity = useActivity(onActivitySaved);
 
   const transcript = r.finalText.trim();
+  const analyzeBlocked = r.recording ? 'Stop the recording first.' : loading ? 'Analyzing your answer…' : !transcript ? 'Record or type your answer first.' : '';
   // The frustration shield halves the target time.
   const targetSec = shield ? Math.ceil(task.targetSec / 2) : task.targetSec;
   const progress = Math.min(1, r.elapsed / targetSec);
@@ -250,7 +282,7 @@ export default function SpeakingModule({ level, tasks, onActivitySaved, passedId
                 <span className="size-1.5 animate-pulse rounded-full bg-brick" aria-hidden /> Listening
               </span>
             )}
-            <select value={lang} onChange={(e) => setLang(e.target.value)} disabled={r.recording} className="h-7 rounded-full border border-line bg-transparent px-2 text-xs text-ink-2" aria-label="Transcription accent">
+            <select value={lang} onChange={(e) => setLang(e.target.value)} disabled={r.recording} aria-describedby={r.recording ? 'speaking-busy-note' : undefined} className="h-7 rounded-full border border-line bg-transparent px-2 text-xs text-ink-2" aria-label="Transcription accent">
               <option value="en-GB">British</option>
               <option value="en-US">American</option>
             </select>
@@ -264,7 +296,9 @@ export default function SpeakingModule({ level, tasks, onActivitySaved, passedId
               <span className="text-xs text-ink-3">{r.recording ? 'Updates as you speak' : 'Keep the slips in; they help the analysis.'}</span>
             </div>
             {r.recording ? (
-              <p className="min-h-[136px] text-[17px] leading-8" aria-live="polite">
+              // Not a live region: interim words change many times a second. The finished transcript is in the
+              // text field after Stop, and the "Listening" status above announces the recording.
+              <p className="min-h-[136px] text-[17px] leading-8">
                 {r.finalText}
                 {r.interim && <span className="text-ink-3"> {r.interim}</span>}
                 <span className="ml-0.5 inline-block h-5 w-px translate-y-1 animate-pulse bg-ink" aria-hidden />
@@ -299,12 +333,19 @@ export default function SpeakingModule({ level, tasks, onActivitySaved, passedId
         </Panel>
 
         <div className="flex flex-wrap gap-2">
-          <Button onClick={analyze} disabled={!transcript || loading || r.recording}>
+          <Button onClick={analyze} disabled={!transcript || loading || r.recording} aria-describedby={analyzeBlocked ? 'speaking-analyze-note' : undefined}>
             <MagicWand size={16} /> Analyze
           </Button>
-          <Button variant="secondary" onClick={() => go(index)} disabled={r.recording}>
+          <Button variant="secondary" onClick={() => go(index)} disabled={r.recording} aria-describedby={r.recording ? 'speaking-busy-note' : undefined}>
             <ArrowCounterClockwise size={16} /> Start over
           </Button>
+          {/* Why the buttons above are disabled, for screen readers. */}
+          <span id="speaking-analyze-note" className="sr-only">
+            {analyzeBlocked}
+          </span>
+          <span id="speaking-busy-note" className="sr-only">
+            Stop the recording first.
+          </span>
           {tasks.length > 1 && (
             <Button variant="ghost" onClick={() => go((index + 1) % tasks.length)}>
               Next task <ArrowRight size={16} />

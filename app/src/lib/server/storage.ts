@@ -1,7 +1,8 @@
 // The coach files on the server's disk. The coaching logic runs in the browser on a copy of these
 // files; this module serves them, guards which files may be written and makes every write atomic:
-//  - writes go to "<name>.<random>.tmp" and are renamed into place (a reader never sees half a file),
-//  - saves are serialised in this process (a promise queue) and across processes (an O_EXCL lock file),
+//  - writes go to "<name>.<random>.tmp", are fsynced and renamed into place (a reader never sees half a file),
+//  - saves and full reads are serialised in this process (a promise queue) and across processes (an O_EXCL
+//    lock file with an owner token), so a read never mixes files from two saves,
 //  - a version number rejects a save based on stale files (409), so two devices never overwrite each other,
 //  - the first save of a day copies the files and sessions/ to backups/YYYY-MM-DD/ (14 days are kept),
 //  - exportFiles() hands every coach file to the backup download (GET /api/backup), for a copy off the server.
@@ -34,7 +35,14 @@ const exists = (p: string) => fs.access(p).then(() => true, () => false);
 async function writeAtomic(file: string, content: string) {
   const tmp = `${file}.${randomBytes(4).toString('hex')}.tmp`;
   try {
-    await fs.writeFile(tmp, content, 'utf8');
+    // fsync before the rename: after a power cut the file is either the old one or the complete new one.
+    const handle = await fs.open(tmp, 'w');
+    try {
+      await handle.writeFile(content, 'utf8');
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
     await fs.rename(tmp, file);
   } catch (err) {
     await fs.rm(tmp, { force: true });
@@ -68,14 +76,18 @@ export function createStorage(dir: string) {
     return inFlight;
   }
 
-  /** Cross-process lock: an exclusive lock file; one left behind by a crashed process expires. */
+  /**
+   * Cross-process lock: an exclusive lock file; one left behind by a crashed process expires. The file holds a
+   * random owner token, so a holder whose lock expired and was taken over does not delete the new owner's lock.
+   */
   async function withFileLock<T>(fn: () => Promise<T>): Promise<T> {
     const lock = path.join(dir, '.lock');
+    const owner = `${process.pid}:${randomBytes(8).toString('hex')}`;
     const start = Date.now();
     for (;;) {
       try {
         const handle = await fs.open(lock, constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY);
-        await handle.writeFile(String(process.pid));
+        await handle.writeFile(owner);
         await handle.close();
         break;
       } catch (err) {
@@ -89,7 +101,8 @@ export function createStorage(dir: string) {
     try {
       return await fn();
     } finally {
-      await fs.rm(lock, { force: true });
+      const holder = await fs.readFile(lock, 'utf8').catch(() => null);
+      if (holder === owner) await fs.rm(lock, { force: true });
     }
   }
 
@@ -145,11 +158,14 @@ export function createStorage(dir: string) {
     dir,
     bootstrap,
 
+    /** Read in the write queue, so a save in progress cannot hand out half old, half new files. */
     async read(): Promise<StatePayload> {
       await bootstrap();
-      const files = {} as Record<StateFile, string>;
-      for (const name of STATE_FILES) files[name] = await fs.readFile(path.join(dir, name), 'utf8').catch(() => '');
-      return { version: await version(), files, sessions: await sessionNames() };
+      return exclusive(async () => {
+        const files = {} as Record<StateFile, string>;
+        for (const name of STATE_FILES) files[name] = await fs.readFile(path.join(dir, name), 'utf8').catch(() => '');
+        return { version: await version(), files, sessions: await sessionNames() };
+      });
     },
 
     async readProfile(): Promise<Record<string, any>> {

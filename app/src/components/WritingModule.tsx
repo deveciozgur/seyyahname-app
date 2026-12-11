@@ -130,9 +130,12 @@ export default function WritingModule({ level, tasks, onActivitySaved, passedIds
             <span className={`font-mono text-xs ${enough ? 'text-emerald' : 'text-ink-3'}`} aria-live="polite">
               {words} / {task.minWords}+ words
             </span>
-            <Button onClick={submit} disabled={!words || loading}>
+            <Button onClick={submit} disabled={!words || loading} aria-describedby={!words || loading ? 'writing-submit-note' : undefined}>
               <PaperPlaneRight size={16} weight="fill" /> {feedback ? 'Resubmit' : 'Get feedback'}
             </Button>
+            <span id="writing-submit-note" className="sr-only">
+              {loading ? 'Getting feedback…' : !words ? 'Write your answer first.' : ''}
+            </span>
           </div>
         </Panel>
 

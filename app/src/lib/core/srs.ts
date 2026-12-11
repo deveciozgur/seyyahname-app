@@ -58,9 +58,11 @@ export function schedule(row: Partial<SrsFields>, grade: GradeName | Quality | s
     reps = 0;
   } else {
     reps += 1;
-    const i = LADDER.indexOf(cur);
+    // An interval below 30 days that is not on the ladder (a hand edit such as "2d") counts as the highest
+    // ladder step it has reached, so Good moves it one step on instead of jumping past 30 days.
+    const i = cur >= top ? -1 : LADDER.reduce((at, d, k) => (d <= cur ? k : at), 0);
     if (q === 3) days = cur;
-    else if (cur >= top || i === -1) days = Math.round(Math.max(cur, top) * ease * (q === 5 ? 1.3 : 1));
+    else if (cur >= top) days = Math.round(cur * ease * (q === 5 ? 1.3 : 1));
     else days = LADDER[Math.min(LADDER.length - 1, i + (q === 5 ? 2 : 1))];
   }
   const mastered = q < 3 ? 'No' : row.mastered === 'Yes' || (q >= 4 && cur >= top) ? 'Yes' : 'No';

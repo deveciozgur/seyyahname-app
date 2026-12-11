@@ -14,18 +14,20 @@ let state: typeof import('../../app/api/state/route.ts');
 let backup: typeof import('../../app/api/backup/route.ts');
 let health: typeof import('../../app/api/health/route.ts');
 let chat: typeof import('../../app/api/chat/route.ts');
+let feedback: typeof import('../../app/api/feedback/route.ts');
 let gate: typeof import('../../proxy.ts');
 
 before(async () => {
   dir = await fs.mkdtemp(path.join(os.tmpdir(), 'seyyahname-routes-'));
   Object.assign(process.env, { APP_SECRET_PIN: PIN, APP_SESSION_SECRET: 'route-test-secret', DATA_DIR: dir, GEMINI_API_KEY: '' });
   delete process.env.TRUST_PROXY;
-  [auth, state, backup, health, chat, gate] = await Promise.all([
+  [auth, state, backup, health, chat, feedback, gate] = await Promise.all([
     import('../../app/api/auth/route.ts'),
     import('../../app/api/state/route.ts'),
     import('../../app/api/backup/route.ts'),
     import('../../app/api/health/route.ts'),
     import('../../app/api/chat/route.ts'),
+    import('../../app/api/feedback/route.ts'),
     import('../../proxy.ts'),
   ]);
 });
@@ -136,6 +138,36 @@ test('page gate: signed-out visitors go to /unlock, signed-in pages get a CSP no
   assert.equal(new URL(back.headers.get('location')).pathname, '/vault');
   const evil = await gate.proxy(req('/unlock?next=https://evil.example/', { cookie: header }));
   assert.equal(new URL(evil.headers.get('location')).href, 'http://localhost/');
+});
+
+test('sign out other devices: old sessions and device cookies stop working, this browser stays in', async () => {
+  const other = await signIn();
+  const mine = await signIn();
+  assert.equal((await auth.DELETE(req('/api/auth?all=1', { method: 'DELETE', headers: APP }))).status, 401, 'needs a session');
+  const res = await auth.DELETE(req('/api/auth?all=1', { method: 'DELETE', headers: APP, cookie: mine.header }));
+  assert.equal(res.status, 200);
+  const fresh = cookies(res);
+  assert.equal((await state.GET(req('/api/state', { cookie: other.header }))).status, 401, 'the other browser is signed out');
+  assert.equal((await state.GET(req('/api/state', { cookie: mine.header }))).status, 401, 'old cookies of this browser too');
+  assert.equal((await state.GET(req('/api/state', { cookie: fresh.header }))).status, 200, 'the fresh cookies work');
+});
+
+test('Gemini routes: past the per-minute limit they answer 429 with Retry-After', async () => {
+  process.env.GEMINI_API_KEY = 'test-key';
+  process.env.GEMINI_BASE_URL = 'http://127.0.0.1:9'; // nothing listens: calls fail fast, but each one counts
+  try {
+    const { header } = await signIn();
+    const { AI_PER_MINUTE } = await import('./rate-limit.ts');
+    const send = () => feedback.POST(req('/api/feedback', { body: { prompt: 'Hi' }, headers: APP, cookie: header }));
+    for (let i = 0; i < AI_PER_MINUTE; i++) assert.notEqual((await send()).status, 429);
+    const limited = await send();
+    assert.equal(limited.status, 429);
+    assert.ok(Number(limited.headers.get('retry-after')) > 0);
+    assert.match((await limited.json()).error, /short break/);
+  } finally {
+    process.env.GEMINI_API_KEY = '';
+    delete process.env.GEMINI_BASE_URL;
+  }
 });
 
 // Last: it fills the PIN limiter for this process.

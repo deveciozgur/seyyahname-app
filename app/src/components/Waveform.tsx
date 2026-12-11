@@ -22,45 +22,14 @@ export default function Waveform({ analyser, active, className = '' }) {
     const ink = styles.getPropertyValue('--ink').trim() || '#1f2328';
     const muted = styles.getPropertyValue('--line-strong').trim() || '#c3beb3';
 
+    // The loop runs only while recording, and never under reduced motion (the "Listening" status shows the
+    // recording then); otherwise the bars are painted once, and again after a resize.
+    const animate = Boolean(analyser && active && !reduce);
     let width = 0;
     let height = 0;
     let history = new Float32Array(0);
-    const resize = () => {
-      const dpr = window.devicePixelRatio || 1;
-      width = canvas.clientWidth;
-      height = canvas.clientHeight;
-      canvas.width = Math.round(width * dpr);
-      canvas.height = Math.round(height * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const n = Math.max(8, Math.floor(width / (BAR + GAP)));
-      const next = new Float32Array(n);
-      next.set(history.slice(-n), Math.max(0, n - history.length));
-      history = next;
-    };
-    const ro = new ResizeObserver(resize);
-    ro.observe(canvas);
-    resize();
 
-    const buf = analyser ? new Float32Array(analyser.fftSize) : null;
-    let raf = 0;
-    let last = 0;
-    const step = reduce ? 160 : 45; // ms between samples
-
-    const draw = (t) => {
-      raf = requestAnimationFrame(draw);
-      if (t - last < step) return;
-      last = t;
-
-      let level = 0;
-      if (analyser && active) {
-        analyser.getFloatTimeDomainData(buf);
-        let sum = 0;
-        for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
-        level = Math.min(1, Math.sqrt(sum / buf.length) * 5.5);
-      }
-      history.copyWithin(0, 1);
-      history[history.length - 1] = level;
-
+    const paint = () => {
       ctx.clearRect(0, 0, width, height);
       const mid = height / 2;
       const n = history.length;
@@ -77,7 +46,41 @@ export default function Waveform({ analyser, active, className = '' }) {
       }
       ctx.globalAlpha = 1;
     };
-    raf = requestAnimationFrame(draw);
+
+    const resize = () => {
+      const dpr = window.devicePixelRatio || 1;
+      width = canvas.clientWidth;
+      height = canvas.clientHeight;
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const n = Math.max(8, Math.floor(width / (BAR + GAP)));
+      const next = new Float32Array(n);
+      next.set(history.slice(-n), Math.max(0, n - history.length));
+      history = next;
+      if (!animate) paint();
+    };
+    const ro = new ResizeObserver(resize);
+    ro.observe(canvas);
+    resize();
+
+    const buf = analyser ? new Float32Array(analyser.fftSize) : null;
+    let raf = 0;
+    let last = 0;
+    const step = 45; // ms between samples
+
+    const tick = (t) => {
+      raf = requestAnimationFrame(tick);
+      if (t - last < step) return;
+      last = t;
+      analyser.getFloatTimeDomainData(buf);
+      let sum = 0;
+      for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+      history.copyWithin(0, 1);
+      history[history.length - 1] = Math.min(1, Math.sqrt(sum / buf.length) * 5.5);
+      paint();
+    };
+    if (animate) raf = requestAnimationFrame(tick);
 
     return () => {
       cancelAnimationFrame(raf);

@@ -90,6 +90,15 @@ The detailed findings are in sections 5–10. In short:
 > the owner), SEC-01 (a trusted-device cookie skips the global lock), OPS-01 (keep-the-previous-build rollback steps),
 > the `/api/health` part of OPS-02, and TEST-01 (route, page-gate and feedback tests). The scores above describe the
 > audited revision `14a49a2`.
+>
+> **Second pass (2026-12-11):** DB-02, SEC-05, CQ-04, CQ-06, CQ-09, CQ-10, DB-03, DB-04, PERF-01 to PERF-04,
+> SEC-03, SEC-06, SEC-07, SEC-08, SEC-09, SEC-10, DOC-01 and the Node pin of OPS-02 are done (details in
+> CHANGELOG.md). SEC-04 is a startup warning only: enforcing a minimum secret length or deriving the key with HKDF
+> would sign everyone out, so that stays the owner's call. Still open: CQ-05 (`strictNullChecks` reports 262
+> errors, most in `FeedbackCard`, `store`, `heuristics`, `WarmUp` and `DailyLoot`; best done file by file),
+> CQ-07/08 (splitting `completeActivity`, five copies of `today()`/`cap()`), DB-05 (a restore button; the
+> manual restore is documented), Dependabot and an uptime monitor (owner settings outside the code), and the
+> off-host backup copy.
 
 ### DI-01: A failed save, then a retry, applies the activity twice. Confirmed.
 - **Evidence:** `app/src/api.ts:22-39`, `app/src/lib/remote-fs.ts:70-88`.

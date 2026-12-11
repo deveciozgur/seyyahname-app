@@ -116,6 +116,11 @@ test('SM-2: ladder 1-3-7-14-30, then ease growth; hard repeats, easy skips, agai
   assert.deepEqual([0, 1, 2, 3, 4, 5].map((q) => srs.updateEase(2.5, q)), [1.7, 1.96, 2.18, 2.36, 2.5, 2.6]);
   assert.equal(srs.schedule({ stage: '7d', ease: '2.50' }, '4', day).stage, '14d');
   assert.throws(() => srs.schedule({ stage: '1d' }, 6, day), /grade must be/);
+  // An interval off the ladder (hand edit) moves on from the step it has reached instead of jumping to ~75 days.
+  assert.equal(srs.schedule({ stage: '2d', ease: '2.50' }, 'good', day).stage, '3d');
+  assert.equal(srs.schedule({ stage: '10d', ease: '2.50' }, 'good', day).stage, '14d');
+  assert.equal(srs.schedule({ stage: '10d', ease: '2.50' }, 'easy', day).stage, '30d');
+  assert.equal(srs.schedule({ stage: '45d', ease: '2.00' }, 'good', day).stage, '90d', 'past 30 days the ease factor applies');
 });
 
 test('reviews update vocabulary.md, srs_queue and today\'s session', async () => {
@@ -212,6 +217,30 @@ test('profile validation and safe session paths', async () => {
   const saved = await store.writeProfile({ ...p, interests: ['Travel'] });
   assert.deepEqual(saved.interests, ['Travel']);
   await assert.rejects(store.readSession('../profile'), /Invalid date/);
+});
+
+test('a hand-edited profile is repaired without moving the learner down', async () => {
+  const { normalizeProfile } = await import('./schema.ts');
+  const p: any = normalizeProfile({
+    skills: { reading: 'A2', writing: 'A1', listening: 'B1', speaking: 'A1' },
+    skill_bands: { reading: 'B1.2', writing: 'A1.2', listening: 'A2.2', speaking: 'nonsense' },
+    history: 'oops',
+    interests: 'Travel',
+    progress: { reading: { 'A1.1': { transactional: 't1', passed: 'x' } } },
+    gamification: { unlocked_milestones: null },
+    stats: [],
+  });
+  assert.equal(p.skill_bands.reading, 'B1.2', 'a higher band is kept even if skills says A2');
+  assert.equal(p.skill_bands.writing, 'A1.2', 'a matching band is kept');
+  assert.equal(p.skill_bands.listening, 'B1.1', 'skills can lift a lower band');
+  assert.equal(p.skill_bands.speaking, 'A1.1', 'an unknown band falls back to the level');
+  assert.equal(p.skills.reading, 'B1');
+  assert.deepEqual(p.history, []);
+  assert.deepEqual(p.interests, []);
+  assert.deepEqual(p.progress.reading['A1.1'].passed, []);
+  assert.equal(p.progress.reading['A1.1'].transactional, 't1');
+  assert.deepEqual(p.gamification.unlocked_milestones, []);
+  assert.ok(!Array.isArray(p.stats));
 });
 
 test('partial profile updates merge instead of replacing the file', async () => {

@@ -2,13 +2,14 @@
 //   GET    → AuthStatus (ai, model and version only with a session)
 //   POST   {pin} → sets the session cookie (JWT, HS256) and the trusted-device cookie (lib/server/session.ts)
 //   DELETE → clears the session cookie; the device stays trusted (it grants no access on its own)
+//   DELETE ?all=1 (signed in) → signs out every browser and device, then signs this browser back in
 import { createHash, timingSafeEqual } from 'node:crypto';
 import type { NextRequest } from 'next/server';
 import type { AuthStatus, VerifyRequest, VerifyResponse } from '../../../lib/api-contract.ts';
 import { APP_VERSION, env } from '../../../lib/server/env.ts';
-import { HttpError, assertConfigured, assertSameApp, handle, isAuthenticated, isSecure, json, readJson } from '../../../lib/server/http.ts';
+import { HttpError, assertAuthenticated, assertConfigured, assertSameApp, handle, isAuthenticated, isSecure, json, readJson } from '../../../lib/server/http.ts';
 import { clientIp, lockedMessage, pinLimiter } from '../../../lib/server/rate-limit.ts';
-import { DEVICE_COOKIE, DEVICE_COOKIE_PATH, SESSION_COOKIE, cookieOptions, createDeviceToken, createSessionToken, verifyDeviceToken } from '../../../lib/server/session.ts';
+import { DEVICE_COOKIE, DEVICE_COOKIE_PATH, SESSION_COOKIE, cookieOptions, createDeviceToken, createSessionToken, revokeAllTokens, verifyDeviceToken } from '../../../lib/server/session.ts';
 
 export const dynamic = 'force-dynamic';
 
@@ -56,6 +57,19 @@ export function POST(req: NextRequest) {
 export function DELETE(req: NextRequest) {
   return handle(async () => {
     assertSameApp(req);
+    if (req.nextUrl.searchParams.get('all') === '1') {
+      // Only a signed-in browser may sign the others out; otherwise anyone could lock the owner out.
+      await assertAuthenticated(req);
+      // Tokens carry whole seconds: wait for the cut-off second so this browser's new tokens are valid.
+      const validFrom = await revokeAllTokens();
+      await new Promise((r) => setTimeout(r, Math.max(0, validFrom - Date.now()) + 5));
+      const secure = isSecure(req);
+      const [session, device] = await Promise.all([createSessionToken(), createDeviceToken()]);
+      const res = json<VerifyResponse>({ authenticated: true });
+      res.cookies.set(SESSION_COOKIE, session.token, cookieOptions(secure, session.maxAge));
+      res.cookies.set(DEVICE_COOKIE, device.token, cookieOptions(secure, device.maxAge, DEVICE_COOKIE_PATH));
+      return res;
+    }
     const res = json<VerifyResponse>({ authenticated: false });
     res.cookies.set(SESSION_COOKIE, '', cookieOptions(isSecure(req), 0));
     return res;

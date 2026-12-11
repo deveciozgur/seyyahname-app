@@ -6,7 +6,7 @@ import type { ChatEvent, ChatRequest } from '../../../lib/api-contract.ts';
 import { chatInstruction } from '../../../lib/server/coach-prompt.ts';
 import { env } from '../../../lib/server/env.ts';
 import { GeminiError, chatContents, streamChat } from '../../../lib/server/gemini.ts';
-import { HttpError, NO_STORE, assertAuthenticated, assertSameApp, handle, readJson, storage } from '../../../lib/server/http.ts';
+import { HttpError, NO_STORE, assertAiQuota, assertAuthenticated, assertSameApp, handle, readJson, storage } from '../../../lib/server/http.ts';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 180;
@@ -19,6 +19,7 @@ export function POST(req: NextRequest) {
     const body = await readJson<ChatRequest>(req, 512 * 1024);
     const contents = chatContents(body.messages);
     if (!contents.length || contents[contents.length - 1].role !== 'user') throw new HttpError('The conversation must end with a learner message.', 400);
+    assertAiQuota();
     const learnerState = typeof body.context === 'string' ? body.context.slice(0, 8000) : '{}';
     const system = chatInstruction(await storage().readProfile(), learnerState);
 
