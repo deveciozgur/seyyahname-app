@@ -84,7 +84,8 @@ The detailed findings are in sections 5–10. In short:
 ## 5. Critical findings (P0)
 
 > **Status (2026-12-11):** DI-01 and DI-02 are fixed (`app/src/lib/core/mutator.ts`, `HISTORY_LIMIT` in
-> `app/src/lib/core/store.ts`, with tests). The scores above describe the audited revision `14a49a2`.
+> `app/src/lib/core/store.ts`, with tests), and so are CQ-01, CQ-02 and CQ-03 (queued focus refresh,
+> `api.toggleInterest`, `app/src/lib/core/chat-events.ts`). The scores above describe the audited revision `14a49a2`.
 
 ### DI-01: A failed save, then a retry, applies the activity twice. Confirmed.
 - **Evidence:** `app/src/api.ts:22-39`, `app/src/lib/remote-fs.ts:70-88`.

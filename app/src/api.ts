@@ -5,7 +5,8 @@
 import * as store from '@/lib/core/store';
 import { generateFeedback } from '@/lib/core/feedback';
 import { createMutator } from '@/lib/core/mutator';
-import { CSRF_HEADER, CSRF_VALUE, type AuthStatus, type ChatEvent, type ChatMessage, type ChatRequest, type FeedbackRequest, type FeedbackResponse, type VerifyResponse } from '@/lib/api-contract';
+import { readChatEvents } from '@/lib/core/chat-events';
+import { CSRF_HEADER, CSRF_VALUE, type AuthStatus, type ChatMessage, type ChatRequest, type FeedbackRequest, type FeedbackResponse, type VerifyResponse } from '@/lib/api-contract';
 import { ApiError, LOCKED_EVENT, RemoteFS, request } from '@/lib/remote-fs';
 
 export { LOCKED_EVENT };
@@ -26,11 +27,18 @@ const read = async <T>(op: () => Promise<T>): Promise<T> => {
   return op();
 };
 
-/** Picks up changes made on another device when the tab comes back into view. */
+/**
+ * Picks up changes made on another device when the tab comes back into view. The reload waits in the
+ * same queue as the saves, so it can never land after a save and bring back the files from before it.
+ */
 export function refreshOnFocus(onChange: () => void) {
   const handler = () => {
-    if (document.visibilityState !== 'visible' || !files.loaded || files.hasUnsaved) return;
-    files.load().then(onChange, () => {});
+    if (document.visibilityState !== 'visible' || !files.loaded) return;
+    mutate(async () => {
+      if (files.hasUnsaved) return false;
+      await files.load();
+      return true;
+    }).then((reloaded) => reloaded && onChange(), () => {});
   };
   document.addEventListener('visibilitychange', handler);
   return () => document.removeEventListener('visibilitychange', handler);
@@ -52,7 +60,12 @@ export const api = {
   },
 
   profile: () => read(() => store.readProfile()),
-  saveProfile: (profile) => mutate(() => store.writeProfile(profile)),
+  /** Adds or removes one interest on the latest saved profile (a merge, so nothing else is overwritten). */
+  toggleInterest: (theme: string) =>
+    mutate(async () => {
+      const interests: string[] = (await store.readProfile()).interests ?? [];
+      return store.updateProfile({ interests: interests.includes(theme) ? interests.filter((t) => t !== theme) : [...interests, theme] });
+    }),
   vocabulary: () => read(() => store.readVocabulary()),
   addVocabulary: (entries) => mutate(() => store.appendVocabulary(Array.isArray(entries) ? entries : [entries])),
   /** At most 6 due words for the warm-up (CLAUDE.md section 1); the Vault review may go through 50. */
@@ -89,20 +102,11 @@ export async function streamChat(messages: ChatMessage[], { onText, signal }: { 
     throw new ApiError(data.error ?? `Request failed (${res.status})`, res.status, Boolean(data.locked));
   }
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
-  let buffer = '';
-  for (;;) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buffer += value;
-    const events = buffer.split('\n\n');
-    buffer = events.pop();
-    for (const ev of events) {
-      const line = ev.split('\n').find((l) => l.startsWith('data: '));
-      if (!line) continue;
-      const data = JSON.parse(line.slice(6)) as ChatEvent;
-      if ('error' in data) throw new Error(data.error);
-      if ('text' in data) onText?.(data.text);
-    }
+  try {
+    await readChatEvents(reader, (text) => onText?.(text));
+  } catch (err) {
+    reader.cancel().catch(() => {});
+    throw err;
   }
 }
 

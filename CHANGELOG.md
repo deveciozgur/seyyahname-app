@@ -13,6 +13,14 @@ Notable changes to Seyyahname. Newest first; dates are YYYY-MM-DD.
   history would have reached the server's 1 MB file limit and blocked every save; older days remain in
   `sessions/*.md`.
 - Tests for the rollback, conflict replay and history limit.
+- Refresh on focus: reloading the files when the tab comes back into view now waits in the save queue, so it can no
+  longer land after a save and bring back the files from before it.
+- Interests: toggling a Studio interest merges one change into the latest saved profile (`api.toggleInterest`,
+  using `store.updateProfile`) instead of writing back the whole profile from screen state, which could erase an
+  activity saved just before. `api.saveProfile` was removed.
+- Coach chat: a reply counts as complete only with the server's `done` event. A stream that just ends (proxy
+  timeout, time limit, dropped connection) now shows "The reply was cut off" instead of passing as a full answer, and
+  the stream reader is cancelled on any error (`app/src/lib/core/chat-events.ts`, with tests).
 
 ### Docs
 - `PROJECT_HEALTH_AUDIT.md`: full project health audit (score 63/100) with a prioritised remediation plan.

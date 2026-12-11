@@ -79,8 +79,7 @@ export default function Studio({ profile, onActivitySaved, refreshKey }) {
     onActivitySaved({ profile: r.profile });
   }
   async function toggleInterest(theme) {
-    const next = interests.includes(theme) ? interests.filter((t) => t !== theme) : [...interests, theme];
-    const saved = await api.saveProfile({ ...profile, interests: next });
+    const saved = await api.toggleInterest(theme);
     onActivitySaved({ profile: saved });
   }
   const Module = MODULES[skill];
