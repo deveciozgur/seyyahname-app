@@ -2,6 +2,18 @@
 
 Notable changes to Seyyahname. Newest first; dates are YYYY-MM-DD.
 
+## 2026-12-10
+
+### Security
+- Gemini errors: for an unexpected failure the browser gets a generic `Gemini error (<status>). Please try again`
+  message instead of Gemini's raw error text; the details are logged on the server (`geminiMessage` in
+  `app/src/lib/server/gemini.ts`).
+
+### App
+- Feedback: the Gemini request stops when the client disconnects (`req.signal` is passed to
+  `generateFeedbackJson` as `abortSignal`).
+- Tests for the generic Gemini error message and for stopping the feedback request on abort.
+
 ## 2026-12-08
 
 ### Security

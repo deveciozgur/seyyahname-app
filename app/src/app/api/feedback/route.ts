@@ -19,7 +19,7 @@ export function POST(req: NextRequest) {
     const prompt = typeof body.prompt === 'string' ? body.prompt.slice(0, 20000) : '';
     if (!prompt) throw new HttpError('prompt is required.', 400);
     const schema = body.schema && typeof body.schema === 'object' && !Array.isArray(body.schema) ? body.schema : undefined;
-    const result = await generateFeedbackJson(feedbackInstruction(await storage().readProfile()), prompt, schema);
+    const result = await generateFeedbackJson(feedbackInstruction(await storage().readProfile()), prompt, schema, req.signal);
     return json<FeedbackResponse>(result);
   });
 }

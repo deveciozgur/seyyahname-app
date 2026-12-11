@@ -35,13 +35,18 @@ export function geminiMessage(err: unknown): string {
   if ((status === 400 && /api key/i.test(msg)) || status === 401 || status === 403) return 'Gemini rejected the API key';
   if (status === 404) return `Gemini model "${env.geminiModel}" was not found. Check GEMINI_MODEL`;
   if (status === 429) return 'Gemini rate limit reached. Please try again in a minute';
-  return `Gemini error (${status || 'no connection'})${msg ? `: ${msg.slice(0, 300)}` : ''}`;
+  // The raw message can carry upstream details (request ids, URLs, prompt fragments): log it, don't send it.
+  console.error('Gemini request failed', status || 'no connection', msg);
+  return `Gemini error (${status || 'no connection'}). Please try again`;
 }
 
-/** Triple-Layer feedback as JSON. A schema the model rejects (400) is retried in plain JSON mode. */
-export async function generateFeedbackJson(systemInstruction: string, prompt: string, schema?: Record<string, unknown>) {
+/**
+ * Triple-Layer feedback as JSON. A schema the model rejects (400) is retried in plain JSON mode.
+ * Aborting the signal (the client went away) stops the upstream request.
+ */
+export async function generateFeedbackJson(systemInstruction: string, prompt: string, schema?: Record<string, unknown>, signal?: AbortSignal) {
   const contents: Content[] = [{ role: 'user', parts: [{ text: prompt }] }];
-  const base = { systemInstruction, responseMimeType: 'application/json', temperature: 0.4, maxOutputTokens: 8192 };
+  const base = { systemInstruction, responseMimeType: 'application/json', temperature: 0.4, maxOutputTokens: 8192, ...(signal ? { abortSignal: signal } : {}) };
   const call = (withSchema: boolean) => ai().models.generateContent({ model: env.geminiModel, contents, config: withSchema && schema ? { ...base, responseJsonSchema: schema } : base });
   let res;
   try {

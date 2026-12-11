@@ -1,5 +1,6 @@
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
+import { ApiError } from '@google/genai';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -7,7 +8,7 @@ import { createStorage } from './storage.ts';
 import { createSessionToken, verifySessionToken } from './session.ts';
 import { GLOBAL_MAX_FAILS, MAX_FAILS, WINDOW_MS, clientIp, createLimiter } from './rate-limit.ts';
 import { curriculumContext } from './coach-prompt.ts';
-import { chatContents, generateFeedbackJson } from './gemini.ts';
+import { GeminiError, chatContents, geminiMessage, generateFeedbackJson } from './gemini.ts';
 import { contentSecurityPolicy, createNonce } from './csp.ts';
 import { readBodyText, readJsonObject } from './body.ts';
 import { APP_VERSION, configProblem } from './env.ts';
@@ -200,18 +201,14 @@ test('chat contents keep user/model turns and start with the learner', () => {
   ]);
 });
 
-test('Gemini requests use v1beta, where the default -latest model alias exists', async (t) => {
-  const seen: string[] = [];
-  const server = http.createServer((req, res) => {
-    seen.push(req.url ?? '');
-    req.resume();
-    req.on('end', () => {
-      res.setHeader('content-type', 'application/json');
-      res.end(JSON.stringify({ candidates: [{ content: { role: 'model', parts: [{ text: '{"ok":true}' }] }, finishReason: 'STOP' }], modelVersion: 'stand-in' }));
-    });
-  });
+/** Points the Gemini client at a local stand-in server for one test and restores the env afterwards. */
+async function standInGemini(t: TestContext, handler: http.RequestListener) {
+  const server = http.createServer(handler);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  t.after(() => server.close());
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+  });
   const saved = { key: process.env.GEMINI_API_KEY, base: process.env.GEMINI_BASE_URL, model: process.env.GEMINI_MODEL };
   t.after(() => {
     for (const [k, v] of [['GEMINI_API_KEY', saved.key], ['GEMINI_BASE_URL', saved.base], ['GEMINI_MODEL', saved.model]] as const) {
@@ -223,9 +220,51 @@ test('Gemini requests use v1beta, where the default -latest model alias exists',
   process.env.GEMINI_API_KEY = 'test-key';
   process.env.GEMINI_BASE_URL = `http://127.0.0.1:${port}`;
   delete process.env.GEMINI_MODEL;
+}
+
+test('Gemini requests use v1beta, where the default -latest model alias exists', async (t) => {
+  const seen: string[] = [];
+  await standInGemini(t, (req, res) => {
+    seen.push(req.url ?? '');
+    req.resume();
+    req.on('end', () => {
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify({ candidates: [{ content: { role: 'model', parts: [{ text: '{"ok":true}' }] }, finishReason: 'STOP' }], modelVersion: 'stand-in' }));
+    });
+  });
   const out = await generateFeedbackJson('system', 'prompt');
   assert.equal(out.text, '{"ok":true}');
   assert.match(seen[0], /^\/v1beta\/models\/gemini-flash-latest:generateContent/);
+});
+
+test('geminiMessage logs the raw Gemini error but does not return it', (t) => {
+  const logged = t.mock.method(console, 'error', () => {});
+  const secret = 'upstream detail req-id=abc123 https://internal.example/path';
+  const out = geminiMessage(new ApiError({ message: secret, status: 500 }));
+  assert.equal(out, 'Gemini error (500). Please try again');
+  assert.ok(!out.includes('abc123'));
+  assert.ok(!geminiMessage(new Error(secret)).includes('abc123'), 'network errors are generic too');
+  assert.match(geminiMessage(new ApiError({ message: 'quota', status: 429 })), /rate limit/);
+  assert.ok(logged.mock.calls.some((c) => c.arguments.some((a) => String(a).includes('abc123'))), 'the detail is logged');
+});
+
+test('a feedback request stops upstream when the client aborts', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  let arrived!: () => void;
+  const reached = new Promise<void>((resolve) => (arrived = resolve));
+  let closed!: () => void;
+  const upstreamClosed = new Promise<void>((resolve) => (closed = resolve));
+  await standInGemini(t, (req, res) => {
+    req.resume();
+    res.on('close', () => closed()); // never answers: only an abort ends this request
+    arrived();
+  });
+  const ac = new AbortController();
+  const pending = generateFeedbackJson('system', 'prompt', undefined, ac.signal);
+  await reached;
+  ac.abort();
+  await assert.rejects(pending, (e: unknown) => e instanceof GeminiError);
+  await upstreamClosed;
 });
 
 test('the CSP runs scripts only with the nonce and loads nothing from other origins', () => {
