@@ -2,11 +2,11 @@
 //   POST {messages, context?} → text/event-stream: `data: {"text": "..."}` per chunk, then {"done": true}
 //   or {"error": "..."}. The upstream Gemini request stops when the browser disconnects.
 import type { NextRequest } from 'next/server';
-import type { ChatEvent, ChatRequest } from '@/lib/api-contract';
-import { chatInstruction } from '@/lib/server/coach-prompt';
-import { env } from '@/lib/server/env';
-import { GeminiError, chatContents, streamChat } from '@/lib/server/gemini';
-import { HttpError, NO_STORE, assertAuthenticated, assertSameApp, handle, readJson, storage } from '@/lib/server/http';
+import type { ChatEvent, ChatRequest } from '../../../lib/api-contract.ts';
+import { chatInstruction } from '../../../lib/server/coach-prompt.ts';
+import { env } from '../../../lib/server/env.ts';
+import { GeminiError, chatContents, streamChat } from '../../../lib/server/gemini.ts';
+import { HttpError, NO_STORE, assertAuthenticated, assertSameApp, handle, readJson, storage } from '../../../lib/server/http.ts';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 180;

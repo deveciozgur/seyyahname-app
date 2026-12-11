@@ -3,8 +3,8 @@
 // Every page that renders gets a fresh CSP nonce (lib/server/csp.ts): Next reads it from the request's
 // Content-Security-Policy header and the root layout from x-nonce.
 import { NextResponse, type NextRequest } from 'next/server';
-import { contentSecurityPolicy, createNonce } from '@/lib/server/csp';
-import { SESSION_COOKIE, verifySessionToken } from '@/lib/server/session';
+import { contentSecurityPolicy, createNonce } from './lib/server/csp.ts';
+import { SESSION_COOKIE, verifySessionToken } from './lib/server/session.ts';
 
 const APP_PATHS = new Set(['/', '/curriculum', '/vault', '/archive', '/coach']);
 

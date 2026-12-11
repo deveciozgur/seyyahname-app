@@ -3,7 +3,8 @@
 //  - writes go to "<name>.<random>.tmp" and are renamed into place (a reader never sees half a file),
 //  - saves are serialised in this process (a promise queue) and across processes (an O_EXCL lock file),
 //  - a version number rejects a save based on stale files (409), so two devices never overwrite each other,
-//  - the first save of a day copies the files to backups/YYYY-MM-DD/ (14 days are kept).
+//  - the first save of a day copies the files and sessions/ to backups/YYYY-MM-DD/ (14 days are kept),
+//  - exportFiles() hands every coach file to the backup download (GET /api/backup), for a copy off the server.
 // A missing data folder or file is recreated from the starting templates on first use.
 import { randomBytes } from 'node:crypto';
 import { constants } from 'node:fs';
@@ -115,6 +116,7 @@ export function createStorage(dir: string) {
     if (await exists(target)) return;
     await fs.mkdir(target, { recursive: true });
     for (const name of STATE_FILES) await fs.copyFile(path.join(dir, name), path.join(target, name)).catch(() => {});
+    await fs.cp(path.join(dir, 'sessions'), path.join(target, 'sessions'), { recursive: true }).catch(() => {});
     const days = (await fs.readdir(root)).filter((n) => DATE_RE.test(n)).sort();
     for (const old of days.slice(0, Math.max(0, days.length - BACKUP_DAYS))) await fs.rm(path.join(root, old), { recursive: true, force: true });
   }
@@ -165,6 +167,20 @@ export function createStorage(dir: string) {
       const content = await fs.readFile(path.join(dir, 'sessions', `${date}.md`), 'utf8').catch(() => null);
       if (content === null) throw new StorageError('Session log not found.', 404);
       return content;
+    },
+
+    /**
+     * Every coach file (the three main files and sessions/*.md) for the backup download. Read inside the
+     * write lock, so the set always belongs to one version.
+     */
+    async exportFiles(): Promise<{ version: number; files: { name: string; content: string }[] }> {
+      await bootstrap();
+      return exclusive(async () => {
+        const files: { name: string; content: string }[] = [];
+        for (const name of STATE_FILES) files.push({ name, content: await fs.readFile(path.join(dir, name), 'utf8').catch(() => '') });
+        for (const name of await sessionNames()) files.push({ name: `sessions/${name}`, content: await fs.readFile(path.join(dir, 'sessions', name), 'utf8') });
+        return { version: await version(), files };
+      });
     },
 
     async save(expected: unknown, input: Record<string, unknown>): Promise<SaveResponse> {

@@ -29,7 +29,9 @@ here instead; this file is read by Claude Code only.
 - Security headers: `proxy.ts` sets a per-request CSP with a script nonce (`app/src/lib/server/csp.ts`); the root
   layout reads `x-nonce` for the theme script, which makes every page dynamic. A new inline `<script>` needs that
   nonce. HSTS (180 days, no `includeSubDomains`) comes from `next.config.ts` in production only.
-- `npm test`: Node's test runner over `src/lib/core/*.test.ts` and `src/lib/server/*.test.ts`.
+- `npm test`: Node's test runner over `src/lib/core/*.test.ts` and `src/lib/server/*.test.ts`, with
+  `scripts/test-hooks.mjs` mapping `next/server` for Node. Node cannot resolve the `@/` alias, so route files,
+  `proxy.ts` and everything under `src/lib` import with relative `.ts` paths (`routes.test.ts` calls the handlers).
 - `npm run typecheck`: `tsc --noEmit`. `noUnusedLocals` and `noUnusedParameters` are on and act as the lint gate
   (there is no ESLint config).
 - Environment: `APP_SECRET_PIN`, `APP_SESSION_SECRET`, `SESSION_DAYS`, `DATA_DIR`, `GEMINI_API_KEY`, `GEMINI_MODEL`,

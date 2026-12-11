@@ -21,8 +21,23 @@ Notable changes to Seyyahname. Newest first; dates are YYYY-MM-DD.
 - Coach chat: a reply counts as complete only with the server's `done` event. A stream that just ends (proxy
   timeout, time limit, dropped connection) now shows "The reply was cut off" instead of passing as a full answer, and
   the stream reader is cancelled on any error (`app/src/lib/core/chat-events.ts`, with tests).
+- Backups: the daily copy in `DATA_DIR/backups/` now includes `sessions/`. **Archive → Download backup**
+  (`GET /api/backup`, signed in) downloads every coach file as one `.zip` to keep off the server
+  (`app/src/lib/server/zip.ts`, `storage.exportFiles()`).
+- PIN lock: a correct PIN also sets a trusted-device cookie (`seyyahname_device`, `Path=/api/auth`, 365 days). It
+  grants no access by itself, but that browser skips the global 30-attempt lock and gets its own per-IP count, so
+  strangers guessing PINs can no longer lock the owner out.
+- Health check: `GET /api/health` answers `{"ok":true}` or 503 `{"ok":false}`, for uptime monitors and deploys.
+- CSP: `media-src 'self' blob:`, so the Speaking module can play back the learner's own recording.
+- Studio: a failed interest or Low-Effort Mode change shows a message instead of failing silently.
+- Tests: route handlers and the page gate (`routes.test.ts`: auth, device cookie, PIN lock, state 409, backup zip,
+  chat without a key, `proxy.ts` redirects and CSP) and AI feedback (`feedback.test.ts`). The route files and
+  `proxy.ts` import with relative `.ts` paths so Node's test runner can load them; `npm test` loads
+  `scripts/test-hooks.mjs`, which maps `next/server` for Node.
 
 ### Docs
+- `DEPLOYMENT.md`: rollback-friendly update steps, health check, backup download and restore, trusted-device cookie,
+  CI trigger wording (pushes to `main` and pull requests).
 - `PROJECT_HEALTH_AUDIT.md`: full project health audit (score 63/100) with a prioritised remediation plan.
 
 ## 2026-12-10

@@ -85,7 +85,11 @@ The detailed findings are in sections 5–10. In short:
 
 > **Status (2026-12-11):** DI-01 and DI-02 are fixed (`app/src/lib/core/mutator.ts`, `HISTORY_LIMIT` in
 > `app/src/lib/core/store.ts`, with tests), and so are CQ-01, CQ-02 and CQ-03 (queued focus refresh,
-> `api.toggleInterest`, `app/src/lib/core/chat-events.ts`). The scores above describe the audited revision `14a49a2`.
+> `api.toggleInterest`, `app/src/lib/core/chat-events.ts`). Also addressed since: DB-01 (`sessions/` in the daily
+> backup, Archive → Download backup, a restore procedure in DEPLOYMENT.md; an automatic off-host copy is still up to
+> the owner), SEC-01 (a trusted-device cookie skips the global lock), OPS-01 (keep-the-previous-build rollback steps),
+> the `/api/health` part of OPS-02, and TEST-01 (route, page-gate and feedback tests). The scores above describe the
+> audited revision `14a49a2`.
 
 ### DI-01: A failed save, then a retry, applies the activity twice. Confirmed.
 - **Evidence:** `app/src/api.ts:22-39`, `app/src/lib/remote-fs.ts:70-88`.

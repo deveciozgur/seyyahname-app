@@ -32,7 +32,37 @@ export async function verifySessionToken(token: string | undefined | null): Prom
   }
 }
 
+/**
+ * Trusted device: a long-lived cookie, sent only to /api/auth, that a browser receives after a correct PIN.
+ * It grants no access by itself; it only lets that browser past the global PIN brake (rate-limit.ts), so
+ * wrong PINs from strangers cannot lock the owner out. Rotating the PIN or the secret revokes it too.
+ */
+export const DEVICE_COOKIE = 'seyyahname_device';
+export const DEVICE_COOKIE_PATH = '/api/auth';
+export const DEVICE_DAYS = 365;
+
+export async function createDeviceToken(now = Date.now()): Promise<{ token: string; maxAge: number }> {
+  const maxAge = DEVICE_DAYS * 86400;
+  const token = await new SignJWT({ scope: 'device' })
+    .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
+    .setIssuer(ISSUER)
+    .setIssuedAt(Math.floor(now / 1000))
+    .setExpirationTime(Math.floor(now / 1000) + maxAge)
+    .sign(key());
+  return { token, maxAge };
+}
+
+export async function verifyDeviceToken(token: string | undefined | null): Promise<boolean> {
+  if (!token || !env.pin) return false;
+  try {
+    const { payload } = await jwtVerify(token, key(), { issuer: ISSUER, algorithms: ['HS256'] });
+    return payload.scope === 'device';
+  } catch {
+    return false;
+  }
+}
+
 /** Cookie attributes: Secure in production and behind HTTPS (plain-HTTP development keeps working). */
-export function cookieOptions(secure: boolean, maxAge: number) {
-  return { httpOnly: true, path: '/', sameSite: 'lax' as const, secure, maxAge };
+export function cookieOptions(secure: boolean, maxAge: number, path = '/') {
+  return { httpOnly: true, path, sameSite: 'lax' as const, secure, maxAge };
 }

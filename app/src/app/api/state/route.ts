@@ -3,8 +3,8 @@
 //   GET ?session=YYYY-MM-DD    → SessionPayload
 //   PUT {version, files}       → SaveResponse; 409 with the current version when the files changed meanwhile
 import type { NextRequest } from 'next/server';
-import type { SaveRequest, SaveResponse, SessionPayload, StatePayload } from '@/lib/api-contract';
-import { assertAuthenticated, assertSameApp, handle, json, readJson, storage } from '@/lib/server/http';
+import type { SaveRequest, SaveResponse, SessionPayload, StatePayload } from '../../../lib/api-contract.ts';
+import { assertAuthenticated, assertSameApp, handle, json, readJson, storage } from '../../../lib/server/http.ts';
 
 export const dynamic = 'force-dynamic';
 

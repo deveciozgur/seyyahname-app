@@ -1,5 +1,7 @@
 // Brute-force brake for the PIN: MAX_FAILS wrong PINs from one address lock it for the window;
-// GLOBAL_MAX_FAILS from all addresses together lock everyone. In memory: one Node process serves the app.
+// GLOBAL_MAX_FAILS from all addresses together lock everyone except trusted devices (browsers that signed in
+// before; see DEVICE_COOKIE in session.ts), so strangers cannot lock the owner out. In memory: one Node
+// process serves the app.
 import { env } from './env.ts';
 
 export const MAX_FAILS = 5;
@@ -18,16 +20,16 @@ export function createLimiter(now: () => number = Date.now) {
   }
 
   return {
-    /** Milliseconds until this address may try again, or 0. */
-    wait(ip: string): number {
+    /** Milliseconds until this address may try again, or 0. A trusted device skips the global brake. */
+    wait(ip: string, trusted = false): number {
       const t = now();
       prune(t);
       const e = ips.get(ip);
       if (e && e.until > t) return e.until - t;
-      return global.length >= GLOBAL_MAX_FAILS ? global[0] + WINDOW_MS - t : 0;
+      return !trusted && global.length >= GLOBAL_MAX_FAILS ? global[0] + WINDOW_MS - t : 0;
     },
     /** Records a wrong PIN; returns the lockout in ms if this attempt triggered one, else 0. */
-    fail(ip: string): number {
+    fail(ip: string, trusted = false): number {
       const t = now();
       prune(t);
       const e = ips.get(ip) ?? { fails: 0, until: 0, last: 0 };
@@ -39,7 +41,7 @@ export function createLimiter(now: () => number = Date.now) {
         return WINDOW_MS;
       }
       ips.set(ip, e);
-      return global.length >= GLOBAL_MAX_FAILS ? WINDOW_MS : 0;
+      return !trusted && global.length >= GLOBAL_MAX_FAILS ? WINDOW_MS : 0;
     },
     clear(ip: string) {
       ips.delete(ip);

@@ -16,6 +16,8 @@ export function contentSecurityPolicy(nonce: string, dev = process.env.NODE_ENV 
     // Remote images are never loaded (the Markdown renderer shows alt text instead).
     "img-src 'self' data: blob:",
     "font-src 'self' data:",
+    // The Speaking module plays the learner's own recording back from a blob: URL.
+    "media-src 'self' blob:",
     // The browser talks only to this app's /api routes (Gemini is called from the server).
     `connect-src 'self'${dev ? ' ws: wss:' : ''}`,
     "object-src 'none'",

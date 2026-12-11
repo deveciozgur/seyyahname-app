@@ -1,14 +1,14 @@
 // Lock screen session.
 //   GET    → AuthStatus (ai, model and version only with a session)
-//   POST   {pin} → sets the session cookie (JWT, HS256)
-//   DELETE → clears it
+//   POST   {pin} → sets the session cookie (JWT, HS256) and the trusted-device cookie (lib/server/session.ts)
+//   DELETE → clears the session cookie; the device stays trusted (it grants no access on its own)
 import { createHash, timingSafeEqual } from 'node:crypto';
 import type { NextRequest } from 'next/server';
-import type { AuthStatus, VerifyRequest, VerifyResponse } from '@/lib/api-contract';
-import { APP_VERSION, env } from '@/lib/server/env';
-import { HttpError, assertConfigured, assertSameApp, handle, isAuthenticated, isSecure, json, readJson } from '@/lib/server/http';
-import { clientIp, lockedMessage, pinLimiter } from '@/lib/server/rate-limit';
-import { SESSION_COOKIE, cookieOptions, createSessionToken } from '@/lib/server/session';
+import type { AuthStatus, VerifyRequest, VerifyResponse } from '../../../lib/api-contract.ts';
+import { APP_VERSION, env } from '../../../lib/server/env.ts';
+import { HttpError, assertConfigured, assertSameApp, handle, isAuthenticated, isSecure, json, readJson } from '../../../lib/server/http.ts';
+import { clientIp, lockedMessage, pinLimiter } from '../../../lib/server/rate-limit.ts';
+import { DEVICE_COOKIE, DEVICE_COOKIE_PATH, SESSION_COOKIE, cookieOptions, createDeviceToken, createSessionToken, verifyDeviceToken } from '../../../lib/server/session.ts';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,21 +28,27 @@ export function POST(req: NextRequest) {
   return handle(async () => {
     assertConfigured();
     assertSameApp(req);
-    const ip = clientIp(req.headers);
-    const wait = pinLimiter.wait(ip);
+    // A browser that signed in before skips the global brake and has its own per-address bucket, so wrong
+    // PINs from strangers (who share 'local' without TRUST_PROXY) cannot lock it out.
+    const trusted = await verifyDeviceToken(req.cookies.get(DEVICE_COOKIE)?.value);
+    const ip = trusted ? `device:${clientIp(req.headers)}` : clientIp(req.headers);
+    const wait = pinLimiter.wait(ip, trusted);
     if (wait) return json({ error: lockedMessage(wait) }, 429, { 'Retry-After': String(Math.ceil(wait / 1000)) });
 
     const { pin } = await readJson<VerifyRequest>(req, 4096);
     if (typeof pin !== 'string' || !pin || !samePin(pin, env.pin)) {
-      const locked = pinLimiter.fail(ip);
+      const locked = pinLimiter.fail(ip, trusted);
       // The attempt that triggers the lockout carries Retry-After too, like every locked request after it.
       if (locked) return json({ error: lockedMessage(locked) }, 429, { 'Retry-After': String(Math.ceil(locked / 1000)) });
       throw new HttpError('Incorrect PIN.', 401);
     }
     pinLimiter.clear(ip);
-    const { token, maxAge } = await createSessionToken();
+    const secure = isSecure(req);
+    const session = await createSessionToken();
+    const device = await createDeviceToken();
     const res = json<VerifyResponse>({ authenticated: true });
-    res.cookies.set(SESSION_COOKIE, token, cookieOptions(isSecure(req), maxAge));
+    res.cookies.set(SESSION_COOKIE, session.token, cookieOptions(secure, session.maxAge));
+    res.cookies.set(DEVICE_COOKIE, device.token, cookieOptions(secure, device.maxAge, DEVICE_COOKIE_PATH));
     return res;
   });
 }

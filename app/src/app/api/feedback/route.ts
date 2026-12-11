@@ -1,11 +1,11 @@
 // Triple-Layer feedback from Gemini as JSON.
 //   POST {prompt, schema?} → FeedbackResponse
 import type { NextRequest } from 'next/server';
-import type { FeedbackRequest, FeedbackResponse } from '@/lib/api-contract';
-import { feedbackInstruction } from '@/lib/server/coach-prompt';
-import { env } from '@/lib/server/env';
-import { generateFeedbackJson } from '@/lib/server/gemini';
-import { HttpError, assertAuthenticated, assertSameApp, handle, json, readJson, storage } from '@/lib/server/http';
+import type { FeedbackRequest, FeedbackResponse } from '../../../lib/api-contract.ts';
+import { feedbackInstruction } from '../../../lib/server/coach-prompt.ts';
+import { env } from '../../../lib/server/env.ts';
+import { generateFeedbackJson } from '../../../lib/server/gemini.ts';
+import { HttpError, assertAuthenticated, assertSameApp, handle, json, readJson, storage } from '../../../lib/server/http.ts';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 120;

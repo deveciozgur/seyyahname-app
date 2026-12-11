@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { FileText } from '@phosphor-icons/react';
+import { DownloadSimple, FileText } from '@phosphor-icons/react';
 import { api } from '@/api';
 import { createMarkdown } from '@/lib/markdown';
 import { Panel, Skeleton } from './ui';
@@ -40,6 +40,19 @@ export default function SessionsView({ refreshKey }) {
       <header className="max-w-2xl space-y-2">
         <h1 className="text-[30px] leading-tight font-semibold tracking-[-0.03em]">Archive</h1>
         <p className="text-[15px] leading-relaxed text-ink-2">One page per day. Every activity you finish is written to that day's session file.</p>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 pt-1">
+          <a
+            href="/api/backup"
+            download
+            aria-describedby="backup-note"
+            className="inline-flex h-9 items-center gap-2 rounded-full border border-line px-4 text-sm font-medium text-ink-2 transition-colors hover:border-ink-3 hover:text-ink"
+          >
+            <DownloadSimple size={16} /> Download backup
+          </a>
+          <span id="backup-note" className="text-[13px] text-ink-3">
+            Your profile, vocabulary, polish ledger and every session file in one .zip. Keep a copy somewhere safe.
+          </span>
+        </div>
       </header>
       {error && (
         <p className="text-sm text-brick" role="alert">

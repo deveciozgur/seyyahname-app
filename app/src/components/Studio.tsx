@@ -74,14 +74,18 @@ export default function Studio({ profile, onActivitySaved, refreshKey }) {
   const mode = profile.gamification?.mode ?? 'normal';
   const shield = (profile.gamification?.struggle_streak ?? 0) >= 2;
 
-  async function changeMode(next) {
-    const r = await api.setMode(next);
-    onActivitySaved({ profile: r.profile });
+  // A failed save is rolled back (api.ts), so the controls still show the saved state; say so instead of failing silently.
+  const [saveError, setSaveError] = useState('');
+  async function save(run: () => Promise<any>) {
+    setSaveError('');
+    try {
+      onActivitySaved({ profile: await run() });
+    } catch (err) {
+      setSaveError(`${err.message || 'The change could not be saved.'} Nothing was changed; please try again.`);
+    }
   }
-  async function toggleInterest(theme) {
-    const saved = await api.toggleInterest(theme);
-    onActivitySaved({ profile: saved });
-  }
+  const changeMode = (next) => save(async () => (await api.setMode(next)).profile);
+  const toggleInterest = (theme) => save(() => api.toggleInterest(theme));
   const Module = MODULES[skill];
   // Tasks already used for a sub-band at this level cannot count again (one distinct task per function).
   const passedIds = BANDS.filter((b) => bandLevel(b) === taskLevel).flatMap((b) => FUNCTIONS.map((f) => profile.progress?.[skill]?.[b]?.[f]).filter(Boolean));
@@ -144,6 +148,11 @@ export default function Studio({ profile, onActivitySaved, refreshKey }) {
             );
           })}
         </div>
+        {saveError && (
+          <p className="text-[13px] text-brick" role="alert">
+            {saveError}
+          </p>
+        )}
 
         <Segmented id="skill" fill items={SKILLS.map((s) => ({ id: s, label: skillLabel(s), icon: SKILL_ICONS[s] }))} value={skill} onChange={setSkill} />
 

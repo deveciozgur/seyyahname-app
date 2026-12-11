@@ -81,33 +81,51 @@ The saved theme preference moves to a new browser key (`seyyahname.theme`), so i
 - **The data folder is not reachable from the web:** Next.js only serves `public/` and the build output; `DATA_DIR`, `.env` and `CLAUDE.md` cannot be read from any URL.
 - **Session:** a correct PIN produces an expiring JWT (default 7 days) signed with HS256 via `jose`. Cookie: `seyyahname_session; HttpOnly; Path=/; SameSite=Lax; Secure` (always `Secure` in production and behind HTTPS).
 - **PIN comparison:** constant-time (`timingSafeEqual`).
-- **Rate limiting:** 5 wrong PINs from one IP lock that IP for 15 minutes; 30 wrong attempts across all IPs lock everyone out for 15 minutes. With `TRUST_PROXY=1` the IP is the last `X-Forwarded-For` entry, the one added by the reverse proxy (entries written by the client are ignored). Without it the proxy headers are not trusted and every request counts as one address, so a forged header cannot reset the lock.
+- **Rate limiting:** 5 wrong PINs from one IP lock that IP for 15 minutes; 30 wrong attempts across all IPs lock everyone out for 15 minutes, except trusted devices. A correct PIN also sets `seyyahname_device` (`HttpOnly; Path=/api/auth`, 365 days), which grants no access by itself: that browser skips the global lock and gets its own per-IP count, so strangers' wrong PINs cannot lock the owner out. Changing the PIN or `APP_SESSION_SECRET` revokes these cookies too. With `TRUST_PROXY=1` the IP is the last `X-Forwarded-For` entry, the one added by the reverse proxy (entries written by the client are ignored). Without it the proxy headers are not trusted and every request counts as one address, so a forged header cannot reset the lock.
 - **Cross-site requests:** every request that changes data must carry the `x-requested-with: seyyahname` header; together with the `SameSite=Lax` cookie this blocks cross-site requests.
 - **Saving:** only `profile.json`, `vocabulary.md`, `error_ledger.md` and `sessions/YYYY-MM-DD.md` can be written (at most 1 MB each; `profile.json` must be a valid JSON object). Writes go to a temporary file and are moved into place with an atomic `rename`; a lock file prevents two simultaneous writes; a version number stops two devices from overwriting each other (409 → the latest data is reloaded and the operation retried).
 - **Headers:** `X-Powered-By` is off; `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy` and `Permissions-Policy` (microphone for this site only) are sent. API responses are `no-store` and `noindex`.
-- **Content Security Policy:** `proxy.ts` sends a per-request CSP (`app/src/lib/server/csp.ts`). Scripts run only with that request's nonce (`'strict-dynamic'`, no `unsafe-inline` or `unsafe-eval` in production); the browser connects to and loads images only from the app itself; plugins (`object-src 'none'`), framing (`frame-ancestors 'none'`), foreign `<base>` URLs (`base-uri 'self'`) and foreign form targets (`form-action 'self'`) are blocked. Styles allow `'unsafe-inline'` (React style attributes and motion). Because the root layout reads the nonce, every page is rendered per request.
+- **Content Security Policy:** `proxy.ts` sends a per-request CSP (`app/src/lib/server/csp.ts`). Scripts run only with that request's nonce (`'strict-dynamic'`, no `unsafe-inline` or `unsafe-eval` in production); the browser connects to and loads images only from the app itself (audio also from `blob:` URLs, for playing back the learner's own recording); plugins (`object-src 'none'`), framing (`frame-ancestors 'none'`), foreign `<base>` URLs (`base-uri 'self'`) and foreign form targets (`form-action 'self'`) are blocked. Styles allow `'unsafe-inline'` (React style attributes and motion). Because the root layout reads the nonce, every page is rendered per request.
 - **HSTS:** in production `next.config.ts` sends `Strict-Transport-Security: max-age=15552000` (180 days, this host only, no `includeSubDomains`), so browsers keep using HTTPS.
 - **Errors:** unexpected server errors reach the browser only as a generic message (also in the chat stream); the details go to the server log.
 - **Anonymous lock screen:** `/unlock` shows only a PIN field and a sign-in button, with a neutral tab title. Note: for share previews, the page head (invisible meta tags) contains the Seyyahname name and description.
 
 ## 6. Updating
 
+Keep the running build and commit before you build, so you can go back in a minute if the new one fails:
+
 ```bash
-cd seyyahname && git pull
+cd seyyahname
+git rev-parse HEAD > ../seyyahname-previous-commit              # the commit that runs now
+rm -rf ../seyyahname-previous-build && cp -r app/.next/standalone ../seyyahname-previous-build
+git pull
 cd app && npm ci && npm run build
 # "Restart" in the panel, or: pm2 restart seyyahname
+curl -fsS https://app.seyyahname.com/api/health                 # {"ok":true}
 ```
 
-The data folder sits outside the build output, so updates never touch your progress.
+**Rollback** (the build failed, the health check does not answer `{"ok":true}`, or the app misbehaves):
+
+```bash
+cd seyyahname/app
+rm -rf .next/standalone && cp -r ../../seyyahname-previous-build .next/standalone
+# "Restart" in the panel, or: pm2 restart seyyahname
+cd .. && git checkout "$(cat ../seyyahname-previous-commit)"     # keep the code in step with the build
+```
+
+`git checkout` of a commit leaves the folder on a detached HEAD; `git checkout main` returns to the latest code for the next update. The data folder sits outside the build output, so updates and rollbacks never touch your progress.
+
+**Health check:** `GET /api/health` answers `{"ok":true}` (200) when the server is configured and the data folder is readable, and `{"ok":false}` (503) otherwise; the server log says why. It is public and reveals nothing else, so an uptime monitor (for example a free UptimeRobot check every 5 minutes) can call it.
 
 ## 7. Backups
 
-- **Automatic:** before the first save of each day, a copy is written to `DATA_DIR/backups/YYYY-MM-DD/`; the last 14 days are kept.
-- **Manual:** download the `DATA_DIR` folder from time to time.
+- **Automatic:** before the first save of each day, the three main files and `sessions/` are copied to `DATA_DIR/backups/YYYY-MM-DD/`; the last 14 copies are kept. They sit on the same disk as the data, so they do not survive a lost disk or a deleted folder.
+- **Off the server:** in the app, **Archive → Download backup** (`GET /api/backup`, signed in) downloads every coach file (`profile.json`, `vocabulary.md`, `error_ledger.md`, `sessions/*.md`) as one `.zip`. Download it regularly, for example weekly, and keep it somewhere other than the server.
+- **Restore:** stop the app, unzip the backup (or take a `backups/YYYY-MM-DD/` folder) and copy its files into `DATA_DIR`, keeping `sessions/` as a subfolder. Delete `DATA_DIR/.version` so open browsers reload instead of saving over the restored files, then start the app.
 
 ## 8. Continuous integration
 
-`.github/workflows/ci.yml` runs `npm ci`, `npm run typecheck`, `npm test` and `npm run build` on every push and pull request.
+`.github/workflows/ci.yml` runs `npm ci`, `npm run typecheck`, `npm test` and `npm run build` on every push to `main` and on every pull request.
 
 It then smoke-tests the standalone build: it starts `npm start` on port 3100 with CI-only `APP_SECRET_PIN`, `APP_SESSION_SECRET` and a temporary `DATA_DIR`, and checks that `GET /api/auth` answers `"authenticated":false`, `GET /api/state` answers 401 and `/` redirects (307) to the lock screen. The server runs in production mode, so the CI PIN must meet the production rules (8+ characters, not `change-me`).
 
