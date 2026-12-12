@@ -12,7 +12,9 @@ const marked = createMarkdown();
 const fmtDate = (d) => new Date(`${d}T12:00:00`).toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 
 const RESTORED_KEY = 'coach.restored';
-const backupLabel = (id: string) => (id === 'before-restore' ? 'Undo the last restore' : `Start of ${fmtDate(id)}`);
+const fmtTime = (iso: string) => new Date(iso).toLocaleString('en-US', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+/** Daily copies are "Start of <day>"; the copies restores replaced are "Before the restore at <time>". */
+const backupLabel = (id: string, savedAt?: string) => (id.startsWith('before-restore') ? `Before the restore${savedAt ? ` at ${fmtTime(savedAt)}` : ''}` : `Start of ${fmtDate(id)}`);
 
 /**
  * Archive → Restore a backup. Puts a daily server backup of the profile, vocabulary and polish ledger back (session
@@ -30,7 +32,7 @@ function RestoreBackup() {
     const done = sessionStorage.getItem(RESTORED_KEY);
     if (done) {
       sessionStorage.removeItem(RESTORED_KEY);
-      setMessage(`Restored: ${backupLabel(done)}. To go back, restore "Undo the last restore".`);
+      setMessage(`Restored: ${backupLabel(done)}. To go back, restore the newest "Before the restore" copy.`);
     }
     api
       .backups()
@@ -75,7 +77,7 @@ function RestoreBackup() {
         disabled={backups === null || state === 'busy'}
         className="h-9 rounded-full border border-line bg-transparent px-3 text-sm text-ink-2"
       >
-        {backups === null ? <option value="">Loading backups…</option> : backups.map((b) => <option key={b.id} value={b.id}>{backupLabel(b.id)}</option>)}
+        {backups === null ? <option value="">Loading backups…</option> : backups.map((b) => <option key={b.id} value={b.id}>{backupLabel(b.id, b.savedAt)}</option>)}
       </select>
       <button
         type="button"

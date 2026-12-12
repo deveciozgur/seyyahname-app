@@ -129,8 +129,12 @@ export default function WritingModule({ level, tasks, onActivitySaved, passedIds
             className="block w-full resize-y bg-transparent px-6 pt-5 pb-6 text-[16.5px] leading-[32px] text-ink placeholder:text-ink-3 focus:outline-none"
           />
           <div className="flex items-center justify-between gap-3 border-t border-line px-4 py-3">
-            <span className={`font-mono text-xs ${enough ? 'text-emerald' : 'text-ink-3'}`} aria-live="polite">
+            <span className={`font-mono text-xs ${enough ? 'text-emerald' : 'text-ink-3'}`}>
               {words} / {task.minWords}+ words
+            </span>
+            {/* Announce the outcome once, not every keystroke. */}
+            <span className="sr-only" aria-live="polite">
+              {enough ? 'Word target reached.' : ''}
             </span>
             <Button onClick={submit} disabled={!words || loading} aria-describedby={!words || loading ? 'writing-submit-note' : undefined}>
               <PaperPlaneRight size={16} weight="fill" /> {feedback ? 'Resubmit' : 'Get feedback'}
@@ -146,7 +150,7 @@ export default function WritingModule({ level, tasks, onActivitySaved, passedIds
             {error}
           </p>
         )}
-        <SaveReceipt result={activity.result} error={activity.error} />
+        <SaveReceipt result={activity.result} error={activity.error} onRetry={activity.retry} saving={activity.saving} />
         {feedback && (
           <div className="flex flex-wrap gap-2">
             <Button variant="secondary" onClick={() => setFeedback(null)}>

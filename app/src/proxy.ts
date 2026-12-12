@@ -25,7 +25,8 @@ export async function proxy(req: NextRequest) {
   if (pathname === '/unlock') {
     if (!authed) return render(req);
     const back = req.nextUrl.searchParams.get('next');
-    return NextResponse.redirect(new URL(back && APP_PATHS.has(back) ? back : '/', req.url));
+    // no-store like the signed-out redirect: a CDN that cached this one would bounce signed-out visitors.
+    return NextResponse.redirect(new URL(back && APP_PATHS.has(back) ? back : '/', req.url), { headers: { 'Cache-Control': 'no-store' } });
   }
   if (authed) return render(req);
   const url = new URL('/unlock', req.url);

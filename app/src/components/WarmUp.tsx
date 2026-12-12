@@ -155,7 +155,12 @@ export default function WarmUp({ refreshKey, onReviewed }) {
     return () => clearInterval(timer.current ?? undefined);
   }, [active]);
 
-  if (error) return <p className="text-sm text-brick">The warm-up isn’t available right now: {error}</p>;
+  if (error)
+    return (
+      <p className="text-sm text-brick" role="alert">
+        The warm-up isn’t available right now: {error}
+      </p>
+    );
   if (!cards || skipped) return null;
   if (!cards.length && !results.length) {
     return <p className="text-[13px] text-ink-3">No words are due today. New words from today’s tasks will show up tomorrow.</p>;
@@ -229,11 +234,16 @@ export default function WarmUp({ refreshKey, onReviewed }) {
               ) : (
                 <div className="flex flex-wrap gap-2" role="group" aria-label="How well did you remember it?">
                   {GRADES.map((g) => (
-                    <Button key={g.id} variant={g.variant} onClick={() => grade(g.id)} disabled={busy} title={g.description}>
+                    <Button key={g.id} variant={g.variant} onClick={() => grade(g.id)} disabled={busy} aria-describedby={busy ? 'warmup-saving-note' : undefined} title={g.description}>
                       {g.label}
                       <span className="font-mono text-[12px] opacity-70">{stageLabel(cards[i].preview?.[g.id])}</span>
                     </Button>
                   ))}
+                  {busy && (
+                    <span id="warmup-saving-note" className="sr-only">
+                      Saving your grade.
+                    </span>
+                  )}
                 </div>
               )}
             </motion.div>

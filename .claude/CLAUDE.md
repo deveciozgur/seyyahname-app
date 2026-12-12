@@ -36,7 +36,7 @@ here instead; this file is read by Claude Code only.
   as the lint gate (there is no ESLint config). `strict` and `noImplicitAny` stay off: much of the profile data is
   loosely typed.
 - Environment: `APP_SECRET_PIN`, `APP_SESSION_SECRET`, `SESSION_DAYS`, `DATA_DIR`, `GEMINI_API_KEY`, `GEMINI_MODEL`,
-  `GEMINI_BASE_URL`, `COACH_RULES_FILE`, `TRUST_PROXY`, `AI_DAILY_LIMIT`, `UNLOCK_DIGIT_BOXES`, `PORT`, and `SITE_URL` (read at runtime; defaults to
+  `GEMINI_BASE_URL`, `COACH_RULES_FILE`, `TRUST_PROXY`, `AI_DAILY_LIMIT`, `UNLOCK_DIGIT_BOXES`, `APP_TZ`, `PORT`, and `SITE_URL` (read at runtime; defaults to
   `https://app.seyyahname.com` in production). See `app/.env.example`; never commit a real `.env`.
 
 ## Local development

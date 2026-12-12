@@ -91,7 +91,8 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       abort.current = new AbortController();
       let reply = '';
       try {
-        await streamChat(history, {
+        // The server keeps the last 24 turns (chatContents); sending more only costs bandwidth.
+        await streamChat(history.slice(-24), {
           signal: abort.current.signal,
           onText: (t) => {
             reply += t;

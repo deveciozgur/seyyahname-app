@@ -142,6 +142,13 @@ test('reviews update vocabulary.md, srs_queue and today\'s session', async () =>
 
 test('sub-bands: one Transactional, Interactional and Evaluative task each; distinct tasks per level', async () => {
   const run = (taskId, fn, score = 90, level = 'A1') => store.completeActivity({ skill: 'reading', level, fn, score, taskId, taskTitle: taskId });
+  // Moves today's task runs (not the sub-band steps the summary test reads) to an earlier day, so the next run of a
+  // task is not a same-day retry.
+  const earlierDay = async () => {
+    const p = await readJson();
+    for (const h of p.history) if (h.date === T() && h.event === 'activity' && !h.band_change) h.date = '2000-01-01';
+    await fs.writeFile(path.join(tmp, 'profile.json'), JSON.stringify(p));
+  };
   let r = await run('t1', 'transactional');
   assert.deepEqual(r.functions, { band: 'A1.1', done: ['transactional'] });
   assert.equal(r.canDo, null, 'reading tasks build skill bands; curriculum Can-Dos come from speaking/writing');
@@ -152,6 +159,9 @@ test('sub-bands: one Transactional, Interactional and Evaluative task each; dist
   assert.deepEqual(r.functions.done, ['transactional'], 'below 80% does not count');
   r = await run('e-a2', 'evaluative', 100, 'A2');
   assert.deepEqual(r.functions.done, ['transactional'], 'above-level success does not jump');
+  r = await run('i1', 'interactional');
+  assert.deepEqual(r.functions.done, ['transactional'], 'a reading retry the same day (answers shown) does not fill a slot');
+  await earlierDay();
   await run('i1', 'interactional');
   r = await run('e1', 'evaluative');
   assert.deepEqual(r.bandChange, { skill: 'reading', from: 'A1.1', to: 'A1.2' });
@@ -160,6 +170,7 @@ test('sub-bands: one Transactional, Interactional and Evaluative task each; dist
   assert.equal(r.profile.skills.reading, 'A1');
 
   // A1.2 needs three new tasks: t1/i1/e1 were used for A1.1.
+  await earlierDay();
   r = await run('t1', 'transactional');
   assert.deepEqual(r.functions.done, []);
   await run('t2', 'transactional');
@@ -309,4 +320,22 @@ test('an empty diagnostic object no longer breaks saving, and a short answer swi
   const r = await store.completeActivity({ skill: 'writing', level: 'A1', fn: 'evaluative', score: 90, taskId: 'w-diag', taskTitle: 'w-diag', response: 'I like it.', minWords: 25, errors: [] });
   assert.equal(r.profile.diagnostic.stages.writing.status, 'completed');
   assert.equal(r.profile.gamification.mode, 'low', 'an answer under 40% of the word target is a fatigue sign');
+});
+
+test('article advice follows the sound, not the letter', () => {
+  const fixes = (t) => heur.analyzeGrammar(t).filter((g) => g.category === 'Articles').map((g) => g.after);
+  assert.deepEqual(fixes('It was a usual day and a ubiquitous app.'), [], '"you" sound keeps "a"');
+  assert.deepEqual(fixes('She has an MBA, an SUV and an X-ray.'), [], 'acronyms are left alone');
+  assert.deepEqual(fixes('He is an heir and an honest man.'), [], 'silent h keeps "an"');
+  assert.deepEqual(fixes('It was a unusual day.'), ['an unusual']);
+  assert.deepEqual(fixes('I ate a apple and an banana.'), ['an apple', 'a banana']);
+  assert.deepEqual(fixes('A apple a day.'), ['An apple'], 'a capital A stays capital');
+});
+
+test('the same task again on the same day earns no task XP a second time', async () => {
+  const run = () => store.completeActivity({ skill: 'writing', level: 'A1', fn: 'evaluative', score: 90, taskId: 'w-repeat', taskTitle: 'w-repeat', response: 'I like my city because it is green and calm.', errors: [] });
+  const first = await run();
+  assert.ok(first.motivation.wins.some((w) => w.kind === 'complete'));
+  const second = await run();
+  assert.ok(!second.motivation.wins.some((w) => w.kind === 'complete' || w.kind === 'score'));
 });

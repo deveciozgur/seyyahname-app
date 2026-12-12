@@ -5,6 +5,7 @@ import type { FeedbackRequest, FeedbackResponse } from '../../../lib/api-contrac
 import { feedbackInstruction } from '../../../lib/server/coach-prompt.ts';
 import { env } from '../../../lib/server/env.ts';
 import { generateFeedbackJson } from '../../../lib/server/gemini.ts';
+import { log } from '../../../lib/server/log.ts';
 import { HttpError, assertAiQuota, assertAuthenticated, assertSameApp, handle, json, readJson, storage } from '../../../lib/server/http.ts';
 
 export const dynamic = 'force-dynamic';
@@ -20,7 +21,14 @@ export function POST(req: NextRequest) {
     if (!prompt) throw new HttpError('prompt is required.', 400);
     assertAiQuota();
     const schema = body.schema && typeof body.schema === 'object' && !Array.isArray(body.schema) ? body.schema : undefined;
-    const result = await generateFeedbackJson(feedbackInstruction(await storage().readProfile()), prompt, schema, req.signal);
-    return json<FeedbackResponse>(result);
+    const started = Date.now();
+    try {
+      const result = await generateFeedbackJson(feedbackInstruction(await storage().readProfile()), prompt, schema, req.signal, assertAiQuota);
+      log('ai.call', { route: 'feedback', ms: Date.now() - started, ok: true });
+      return json<FeedbackResponse>(result);
+    } catch (err) {
+      log('ai.call', { route: 'feedback', ms: Date.now() - started, ok: false, status: err?.status });
+      throw err;
+    }
   });
 }

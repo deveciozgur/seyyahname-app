@@ -388,11 +388,10 @@ export async function readErrors() {
 
 const sortActive = (active) => active.sort((a, b) => b.count - a.count || Number(a.id) - Number(b.id));
 
-async function logErrorsUnlocked(entries) {
+async function logErrorsUnlocked(entries, date = today()) {
   const ledger = await readErrors();
   const { active, resolved } = ledger;
   let nextId = Math.max(0, ...[...active, ...resolved].map((r) => Number(r.id) || 0)) + 1;
-  const date = today();
   const logged: (LedgerRow & { repeated: boolean })[] = [];
   for (const e of entries) {
     if (!e.before || !e.after) continue;
@@ -426,10 +425,9 @@ function containsPhrase(text, phrase, caseSensitive) {
  * Credits correct use of logged patterns in a learner response: +1 streak per day when the correct form
  * appears and the old pattern does not. Patterns reaching the streak target move to Resolved.
  */
-async function creditCorrectUseUnlocked(response, skipIds) {
+async function creditCorrectUseUnlocked(response, skipIds, date = today()) {
   if (!response?.trim()) return { credited: [], resolvedNow: [] };
   const ledger = await readErrors();
-  const date = today();
   const credited: LedgerRow[] = [];
   const resolvedNow: LedgerRow[] = [];
   for (const e of ledger.active) {
@@ -565,7 +563,10 @@ function assertActivity(a) {
  * Sub-band progress (CLAUDE.md 3.D): one distinct passed task per function at the skill's current level; with all
  * three functions the skill moves up one sub-band. Returns what changed and the outcome line for the session log.
  */
-function applySubBandProgress(profile, a, taskId: string) {
+/** Skills whose answers the learner sees after checking: a retry the same day cannot fill a sub-band slot. */
+const REVEALS_ANSWERS = new Set(['reading', 'listening']);
+
+function applySubBandProgress(profile, a, taskId: string, repeat = false) {
   const { score } = a;
   const band = profile.skill_bands[a.skill];
   const current = bandLevel(band);
@@ -575,7 +576,8 @@ function applySubBandProgress(profile, a, taskId: string) {
   const prog = (profile.progress[a.skill][band] ??= { transactional: null, interactional: null, evaluative: null, passed: [] });
   if (passed && !prog.passed.includes(taskId) && a.level === current) prog.passed.push(taskId);
   let slotFilled = false;
-  if (passed && a.fn && a.level === current && !prog[a.fn] && !usedAtLevel(profile, a.skill, current).has(taskId)) {
+  const revealed = repeat && REVEALS_ANSWERS.has(a.skill);
+  if (passed && a.fn && a.level === current && !revealed && !prog[a.fn] && !usedAtLevel(profile, a.skill, current).has(taskId)) {
     prog[a.fn] = taskId;
     slotFilled = true;
   }
@@ -594,6 +596,8 @@ function applySubBandProgress(profile, a, taskId: string) {
     outcome = `building toward ${MASTERY_THRESHOLD}%: one more round with the polish points above, then this task counts`;
   } else if (a.level !== current) {
     outcome = LEVELS.indexOf(a.level) > LEVELS.indexOf(current) ? `${MASTERY_THRESHOLD}%+ above your level, noted; sub-band steps use ${current} tasks` : `review task below your level (${current})`;
+  } else if (revealed && a.fn && !prog[a.fn]) {
+    outcome = `a retry after the answers were shown; this task can clear the ${FUNCTION_INFO[a.fn].label} slot on another day`;
   } else if (slotFilled) {
     outcome = `${FUNCTION_INFO[a.fn].label} task cleared at ${band} (${filled.length}/3)`;
   } else {
@@ -651,19 +655,23 @@ export const completeActivity = (input) =>
     const score = Math.max(0, Math.min(100, Math.round(Number(input.score) || 0)));
     const taskId = String(input.taskId ?? input.taskTitle ?? 'task');
     const a = { ...input, score };
+    // One date for the whole activity, so one that crosses midnight is not split across two days.
+    const day = today();
 
-    const loggedErrors = a.errors?.length ? await logErrorsUnlocked(a.errors) : [];
-    const credit = await creditCorrectUseUnlocked(a.response, new Set(loggedErrors.map((e) => e.id)));
+    const loggedErrors = a.errors?.length ? await logErrorsUnlocked(a.errors, day) : [];
+    const credit = await creditCorrectUseUnlocked(a.response, new Set(loggedErrors.map((e) => e.id)), day);
     const { added: addedWords, rows: vocabRows } = a.vocabulary?.length ? await appendVocabularyUnlocked(a.vocabulary) : { added: [], rows: await loadVocabulary() };
 
     const profile = await readProfile();
-    const step = applySubBandProgress(profile, a, taskId);
+    // The same task already done today: a resubmit, or a retry after the answers were shown.
+    const repeat = profile.history.some((h) => h.event === 'activity' && h.date === day && h.task_id === taskId);
+    const step = applySubBandProgress(profile, a, taskId, repeat);
     const { band, current, slotFilled, bandChange, levelChange } = step;
     let { outcome } = step;
     syncLevels(profile);
 
     // Curriculum Can-Dos: speaking/writing evidence confirmed by the Triple-Layer feedback (3 = mastered).
-    const cur = applyEvidence(profile, { skill: a.skill, fn: a.fn, level: a.level, score, taskId, date: today(), canDoIds: Array.isArray(a.canDoIds) ? a.canDoIds : undefined, targetCanDo: a.targetCanDo });
+    const cur = applyEvidence(profile, { skill: a.skill, fn: a.fn, level: a.level, score, taskId, date: day, canDoIds: Array.isArray(a.canDoIds) ? a.canDoIds : undefined, targetCanDo: a.targetCanDo });
     const canDo = cur.mastered[0]?.text ?? null;
     if (cur.levelUp) outcome += `; curriculum ${cur.levelUp.from} → ${cur.levelUp.to} (all Can-Dos mastered)`;
     syncLevels(profile);
@@ -673,7 +681,7 @@ export const completeActivity = (input) =>
     recordDiagnostic(profile, a);
 
     const entry: Record<string, any> = {
-      date: today(),
+      date: day,
       time: clock(),
       event: 'activity',
       skill: a.skill,
@@ -688,8 +696,8 @@ export const completeActivity = (input) =>
     profile.history.push(entry);
 
     const motivation = onActivity(profile, {
-      date: today(),
-      yesterday: addDays(today(), -1),
+      date: day,
+      yesterday: addDays(day, -1),
       skill: a.skill,
       level: a.level,
       current,
@@ -708,6 +716,7 @@ export const completeActivity = (input) =>
       response: a.response,
       minWords: a.minWords,
       vocabSize: vocabRows.length,
+      repeat,
     });
     entry.points = motivation.points;
     entry.wins = motivation.wins.map((w) => w.label);
@@ -740,7 +749,9 @@ export const completeQuickPlay = ({ correct, total, theme }) =>
     const c = Math.max(0, Math.round(Number(correct) || 0));
     const t = Math.max(1, Math.round(Number(total) || 1));
     const profile = await readProfile();
-    const motivation = onQuickPlay(profile, { date: today(), yesterday: addDays(today(), -1), correct: c, total: t });
+    const day = today();
+    const roundsToday = profile.history.filter((h) => h.event === 'quickplay' && h.date === day).length;
+    const motivation = onQuickPlay(profile, { date: day, yesterday: addDays(day, -1), correct: c, total: t, roundsToday });
     profile.history.push({ date: today(), time: clock(), event: 'quickplay', theme: theme ?? null, correct: c, total: t, points: motivation.points, wins: motivation.wins.map((w) => w.label) });
     await writeAtomic(file('profile.json'), serialize(profile));
     const sessionFile = await writeSessionUnlocked(`- ${clock()} Quick play${theme ? ` (${theme})` : ''}: ${c}/${t}, +${motivation.points} XP`, profile);

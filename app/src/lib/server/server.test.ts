@@ -54,12 +54,51 @@ test('storage bootstraps an empty data folder from the templates', async () => {
   assert.match(state.files['error_ledger.md'], /## Active Errors[\s\S]*## Resolved/);
 });
 
-test('storage heals a data folder deleted while the server runs', async () => {
+test('storage refuses files that vanish while the server runs, and a restart recreates them', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  t.mock.method(console, 'warn', () => {});
   const dir = path.join(await tmp(), 'data');
   const s = createStorage(dir);
   await s.read();
   await fs.rm(dir, { recursive: true });
-  assert.equal(JSON.parse((await s.read()).files['profile.json']).sub_band, 'A1.1');
+  await assert.rejects(s.read(), (e: any) => e.status === 503, 'no blank templates for the next save to build on');
+  assert.equal(JSON.parse((await createStorage(dir).read()).files['profile.json']).sub_band, 'A1.1');
+});
+
+test('the version never goes backwards when .version is deleted', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  const dir = await tmp();
+  const s = createStorage(dir);
+  await s.read();
+  await s.save(0, { 'profile.json': '{"a":1}' });
+  await fs.rm(path.join(dir, '.version'));
+  const v = (await s.read()).version;
+  assert.ok(v > 1_000_000, 'restarts far above any version an open tab holds');
+  await assert.rejects(s.save(1, { 'profile.json': '{}' }), (e: any) => e.status === 409);
+});
+
+test('a save interrupted between renames is finished at the next start', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  const dir = await tmp();
+  await createStorage(dir).read();
+  // What a process that died after the journal and before the renames leaves behind.
+  await fs.writeFile(path.join(dir, 'profile.json.abcd1234.tmp'), '{"new":1}');
+  await fs.writeFile(path.join(dir, 'vocabulary.md.abcd1234.tmp'), 'new vocab');
+  await fs.writeFile(path.join(dir, '.commit.json'), JSON.stringify({ renames: [['profile.json.abcd1234.tmp', 'profile.json'], ['vocabulary.md.abcd1234.tmp', 'vocabulary.md'], ['../evil.tmp', '../evil']], version: 7 }));
+  const state = await createStorage(dir).read();
+  assert.equal(state.version, 7);
+  assert.equal(JSON.parse(state.files['profile.json']).new, 1);
+  assert.equal(state.files['vocabulary.md'], 'new vocab');
+  assert.ok(!(await fs.readdir(dir)).some((n) => n.endsWith('.tmp') || n === '.commit.json'));
+});
+
+test('session logs need a plausible date', async () => {
+  const dir = await tmp();
+  const s = createStorage(dir);
+  await s.read();
+  await assert.rejects(s.save(0, { 'sessions/9999-99-99.md': 'x' }), (e: any) => e.status === 400);
+  await assert.rejects(s.save(0, { 'sessions/2026-02-30.md': 'x' }), (e: any) => e.status === 400);
+  await assert.rejects(s.save(0, { 'sessions/2099-01-01.md': 'x' }), (e: any) => e.status === 400);
 });
 
 test('storage never replaces existing files during bootstrap', async () => {
@@ -99,10 +138,13 @@ test('a daily backup can be restored, and the restore undone', async () => {
   const restored = await s.read();
   assert.notEqual(JSON.parse(restored.files['profile.json']).xp, 2);
   assert.deepEqual(restored.sessions, ['2026-10-17.md'], 'session logs stay');
-  assert.deepEqual((await s.listBackups()).map((b) => b.id), [day, 'before-restore']);
+  const [, undo] = (await s.listBackups()).map((b) => b.id);
+  assert.match(undo, /^before-restore-\d{8}T\d{6}$/);
 
-  await s.restoreBackup('before-restore');
+  await s.restoreBackup(undo);
   assert.equal(JSON.parse((await s.read()).files['profile.json']).xp, 2, 'undo brings back the replaced files');
+  const undos = (await s.listBackups()).filter((b) => b.id.startsWith('before-restore'));
+  assert.equal(undos.length, 2, 'a second restore keeps the first undo copy');
 
   await assert.rejects(s.restoreBackup('../..'), (e: any) => e.status === 400);
   await assert.rejects(s.restoreBackup('2001-01-01'), (e: any) => e.status === 404);

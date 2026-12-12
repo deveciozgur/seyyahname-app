@@ -111,12 +111,24 @@ export function Skeleton({ className = '' }) {
 }
 
 /** Confirms which state files an activity wrote, the level outcome, and ledger changes. */
-export function SaveReceipt({ result, error }) {
+export function SaveReceipt({ result, error, onRetry, saving = false }: { result: any; error: string | null; onRetry?: () => void; saving?: boolean }) {
   if (error)
     return (
-      <p className="flex items-start gap-2 text-sm text-brick" role="alert">
-        <WarningCircle size={18} className="mt-px shrink-0" /> Couldn't save your progress: {error}
-      </p>
+      <div className="space-y-2" role="alert">
+        <p className="flex items-start gap-2 text-sm text-brick">
+          <WarningCircle size={18} className="mt-px shrink-0" /> Couldn't save your progress: {error}
+        </p>
+        {onRetry && (
+          <Button variant="secondary" onClick={onRetry} disabled={saving} aria-describedby={saving ? 'save-retry-note' : undefined}>
+            {saving ? 'Saving…' : 'Try saving again'}
+          </Button>
+        )}
+        {saving && (
+          <span id="save-retry-note" className="sr-only">
+            Saving your answer again.
+          </span>
+        )}
+      </div>
     );
   if (!result) return null;
   const { bandChange, files, loggedErrors = [], addedWords = [], functions, canDo, credited = [], resolvedErrors = [] } = result;
@@ -186,7 +198,7 @@ export function SaveReceipt({ result, error }) {
 export function TaskPicker({ tasks, index, onChange, passedIds = [] as string[] }) {
   if (tasks.length < 2) return null;
   return (
-    <div className="flex flex-wrap gap-1 min-[480px]:justify-end" aria-label="Choose a task">
+    <div className="flex flex-wrap gap-1 min-[480px]:justify-end" role="group" aria-label="Choose a task">
       {tasks.map((t, i) => {
         const passed = passedIds.includes(t.id);
         return (
@@ -195,8 +207,9 @@ export function TaskPicker({ tasks, index, onChange, passedIds = [] as string[] 
             onClick={() => onChange(i)}
             title={`${t.title}${passed ? ' (passed at 80%+)' : ''}`}
             aria-pressed={i === index}
-            aria-label={`Task ${i + 1}${passed ? ', passed' : ''}`}
-            className={`relative grid size-7 place-items-center rounded-full font-mono text-xs transition-colors ${i === index ? 'bg-ink text-paper' : passed ? 'bg-emerald-soft text-emerald' : 'text-ink-3 hover:bg-hover hover:text-ink'}`}
+            aria-label={`Task ${i + 1}: ${t.title}${passed ? ', passed' : ''}`}
+            // The circle stays 28 px; a pseudo-element makes the tap target 32 × 44 px.
+            className={`relative grid size-7 place-items-center before:absolute before:-inset-x-0.5 before:-inset-y-2 before:content-[''] rounded-full font-mono text-xs transition-colors ${i === index ? 'bg-ink text-paper' : passed ? 'bg-emerald-soft text-emerald' : 'text-ink-3 hover:bg-hover hover:text-ink'}`}
           >
             {passed && i !== index ? <Check size={13} weight="bold" /> : i + 1}
           </button>

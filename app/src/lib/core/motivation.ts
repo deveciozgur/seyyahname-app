@@ -81,12 +81,13 @@ const wordCount = (t) => (String(t ?? '').trim() ? String(t).trim().split(/\s+/)
  */
 export function onActivity(profile, ctx) {
   const g = profile.gamification;
-  const { date, yesterday, skill, level, current, score, title, slotFilled, fnLabel, canDo, curriculumLevelUp, bandChange, levelChange, addedWords, credited, resolved, response, minWords, vocabSize } = ctx;
+  const { date, yesterday, skill, level, current, score, title, slotFilled, fnLabel, canDo, curriculumLevelUp, bandChange, levelChange, addedWords, credited, resolved, response, minWords, vocabSize, repeat } = ctx;
   const wins: Win[] = [];
   touchStreak(profile, date, yesterday, wins);
 
-  wins.push({ kind: 'complete', label: `${cap(skill)} task done`, points: 10 });
-  if (score >= 80) wins.push({ kind: 'score', label: score === 100 ? `Perfect ${score}% on ${title}` : `${score}% on ${title}`, points: score === 100 ? 10 : 5 });
+  // Task and score XP once per task a day: a resubmit (or a retry after the answers were shown) earns no more.
+  if (!repeat) wins.push({ kind: 'complete', label: `${cap(skill)} task done`, points: 10 });
+  if (score >= 80 && !repeat) wins.push({ kind: 'score', label: score === 100 ? `Perfect ${score}% on ${title}` : `${score}% on ${title}`, points: score === 100 ? 10 : 5 });
   if (slotFilled) wins.push({ kind: 'context', label: `${fnLabel} task cleared at ${ctx.band}`, points: 10 });
   if (canDo) wins.push({ kind: 'cando', label: `Can-Do: ${canDo}`, points: 10 });
   if (addedWords > 0) wins.push({ kind: 'words', label: `${addedWords} new word${addedWords > 1 ? 's' : ''} added to your vault`, points: 2 * addedWords });
@@ -117,7 +118,8 @@ export function onActivity(profile, ctx) {
     if (vocabSize >= n) unlock(profile, id, date, wins);
 
   // confidence index: drifts toward recent scores, with a small bonus for effort and for stretching
-  g.confidence_index = clamp(g.confidence_index + (score - g.confidence_index) * 0.15 + 1 + (above && score >= 60 ? 2 : 0));
+  // (a repeat of today's task leaves it alone: a retry with the answers shown says little about confidence).
+  if (!repeat) g.confidence_index = clamp(g.confidence_index + (score - g.confidence_index) * 0.15 + 1 + (above && score >= 60 ? 2 : 0));
 
   // Frustration Shield
   g.struggle_streak = score < STRUGGLE_BELOW ? g.struggle_streak + 1 : 0;
@@ -156,13 +158,16 @@ export function onReview(profile, { date, yesterday, grade, word, stage }) {
   return { wins, points: sum(wins) };
 }
 
-export function onQuickPlay(profile, { date, yesterday, correct, total }) {
+/** Quick play rounds a day that move the confidence index; later rounds still earn XP. */
+export const QUICK_PLAY_CONFIDENCE_ROUNDS = 3;
+
+export function onQuickPlay(profile, { date, yesterday, correct, total, roundsToday = 0 }) {
   const wins: Win[] = [];
   touchStreak(profile, date, yesterday, wins);
   wins.push({ kind: 'quickplay', label: `Quick play: ${correct}/${total}`, points: 3 + 2 * correct });
   unlock(profile, 'quick_play', date, wins);
   const g = profile.gamification;
-  g.confidence_index = clamp(g.confidence_index + (correct / Math.max(1, total) >= 0.6 ? 2 : 1));
+  if (roundsToday < QUICK_PLAY_CONFIDENCE_ROUNDS) g.confidence_index = clamp(g.confidence_index + (correct / Math.max(1, total) >= 0.6 ? 2 : 1));
   g.struggle_streak = 0;
   award(profile, wins);
   return { wins, points: sum(wins) };

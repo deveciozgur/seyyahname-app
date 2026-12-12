@@ -8,6 +8,7 @@ import type { NextRequest } from 'next/server';
 import type { AuthStatus, VerifyRequest, VerifyResponse } from '../../../lib/api-contract.ts';
 import { APP_VERSION, env } from '../../../lib/server/env.ts';
 import { HttpError, assertAuthenticated, assertConfigured, assertSameApp, handle, isAuthenticated, isSecure, json, readJson } from '../../../lib/server/http.ts';
+import { log } from '../../../lib/server/log.ts';
 import { clientIp, lockedMessage, pinLimiter } from '../../../lib/server/rate-limit.ts';
 import { DEVICE_COOKIE, DEVICE_COOKIE_PATH, SESSION_COOKIE, cookieOptions, createDeviceToken, createSessionToken, revokeAllTokens, verifyDeviceToken } from '../../../lib/server/session.ts';
 
@@ -34,16 +35,21 @@ export function POST(req: NextRequest) {
     const trusted = await verifyDeviceToken(req.cookies.get(DEVICE_COOKIE)?.value);
     const ip = trusted ? `device:${clientIp(req.headers)}` : clientIp(req.headers);
     const wait = pinLimiter.wait(ip, trusted);
-    if (wait) return json({ error: lockedMessage(wait) }, 429, { 'Retry-After': String(Math.ceil(wait / 1000)) });
+    if (wait) {
+      log('auth.locked', { ip, waitSec: Math.ceil(wait / 1000) });
+      return json({ error: lockedMessage(wait) }, 429, { 'Retry-After': String(Math.ceil(wait / 1000)) });
+    }
 
     const { pin } = await readJson<VerifyRequest>(req, 4096);
     if (typeof pin !== 'string' || !pin || !samePin(pin, env.pin)) {
       const locked = pinLimiter.fail(ip, trusted);
+      log('auth.fail', { ip, trusted, locked: Boolean(locked) });
       // The attempt that triggers the lockout carries Retry-After too, like every locked request after it.
       if (locked) return json({ error: lockedMessage(locked) }, 429, { 'Retry-After': String(Math.ceil(locked / 1000)) });
       throw new HttpError('Incorrect PIN.', 401);
     }
     pinLimiter.clear(ip);
+    log('auth.ok', { ip, trusted });
     const secure = isSecure(req);
     const session = await createSessionToken();
     const device = await createDeviceToken();
@@ -62,6 +68,7 @@ export function DELETE(req: NextRequest) {
       await assertAuthenticated(req);
       // Tokens carry whole seconds: wait for the cut-off second so this browser's new tokens are valid.
       const validFrom = await revokeAllTokens();
+      log('auth.revoke_all', { ip: clientIp(req.headers) });
       await new Promise((r) => setTimeout(r, Math.max(0, validFrom - Date.now()) + 5));
       const secure = isSecure(req);
       const [session, device] = await Promise.all([createSessionToken(), createDeviceToken()]);

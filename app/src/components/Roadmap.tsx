@@ -7,9 +7,13 @@ import { api } from '@/api';
 import { BANDS, bandLevel } from '@/lib/cefr-data';
 import { bandStatus, curriculum, getBand, practiceTask, type SubBand } from '@/lib/core/curriculum';
 import { shieldOn } from '@/lib/core/motivation';
-import { Button, LevelBadge, Panel } from './ui';
-import WritingModule from './WritingModule';
-import SpeakingModule from './SpeakingModule';
+import { Button, LevelBadge, Panel, Skeleton } from './ui';
+import dynamic from 'next/dynamic';
+
+// Loaded when a practice task opens, so the roadmap page does not ship the writing and speaking modules.
+const loading = () => <Skeleton className="h-[480px] w-full" />;
+const WritingModule = dynamic(() => import('./WritingModule'), { loading });
+const SpeakingModule = dynamic(() => import('./SpeakingModule'), { loading });
 
 const ease = [0.16, 1, 0.3, 1] as const;
 const SCENARIO_LABELS = { 'role-play': 'Role-play', daily: 'Daily life', interview: 'Interview', professional: 'Work' };

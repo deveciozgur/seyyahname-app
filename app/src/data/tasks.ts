@@ -1,6 +1,8 @@
-import { MORE } from './tasks-more';
-import { TASK_META, THEMED } from './tasks-themes';
-import { FUNCTIONAL } from './tasks-functions';
+import { MORE } from './tasks-more.ts';
+import { TASK_META, THEMED } from './tasks-themes.ts';
+import { FUNCTIONAL } from './tasks-functions.ts';
+import { ADVANCED_WS } from './tasks-advanced-ws.ts';
+import { ADVANCED_RL } from './tasks-advanced-rl.ts';
 
 // Task bank, graded by CEFR level. Every task carries a few key words that are added to
 // vocabulary.md when the learner completes it.
@@ -229,7 +231,7 @@ export const SPEAKING = {
 };
 
 export const BANKS = { reading: READING, writing: WRITING, listening: LISTENING, speaking: SPEAKING };
-for (const extraBank of [MORE, THEMED, FUNCTIONAL] as Record<string, Record<string, any[]>>[]) {
+for (const extraBank of [MORE, THEMED, FUNCTIONAL, ADVANCED_WS, ADVANCED_RL] as Record<string, Record<string, any[]>>[]) {
   for (const [skill, levels] of Object.entries(extraBank)) {
     for (const [level, extra] of Object.entries(levels)) BANKS[skill][level] = [...(BANKS[skill][level] ?? []), ...extra];
   }

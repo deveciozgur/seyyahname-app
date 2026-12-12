@@ -2,6 +2,7 @@
 // tests and a changed panel setting need no rebuild.
 import path from 'node:path';
 import pkg from '../../../package.json' with { type: 'json' };
+import { dayIn } from '../core/util.ts';
 
 const str = (key: string, fallback = '') => {
   const v = process.env[key];
@@ -92,3 +93,9 @@ export function configProblem(production = process.env.NODE_ENV === 'production'
   if (pin === 'change-me' || pin.length < MIN_PIN_LENGTH) return `APP_SECRET_PIN is too weak: replace the example value with at least ${MIN_PIN_LENGTH} characters.`;
   return '';
 }
+
+/**
+ * The learner's calendar day on the server (backup folders, the backup zip's name). The server often runs on UTC;
+ * APP_TZ (an IANA zone, default Europe/Istanbul) keeps its days in step with the session logs the browser writes.
+ */
+export const serverDay = (d = new Date()) => dayIn(process.env.APP_TZ?.trim() || 'Europe/Istanbul', d);

@@ -1,18 +1,24 @@
 import { useState } from 'react';
 import { api } from '@/api';
 
-/** Saves a finished activity once and exposes the save receipt. */
+/**
+ * Saves a finished activity once and exposes the save receipt. A failed save keeps its payload, so `retry()` can
+ * send it again without redoing the task (or calling Gemini again).
+ */
 export function useActivity(onActivitySaved) {
   const [result, setResult] = useState<any>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [pending, setPending] = useState<any>(null);
 
   async function save(payload) {
+    setPending(payload);
     setSaving(true);
     setError(null);
     try {
       const r = await api.completeActivity(payload);
       setResult(r);
+      setPending(null);
       onActivitySaved?.(r);
       return r;
     } catch (e) {
@@ -25,9 +31,12 @@ export function useActivity(onActivitySaved) {
   const reset = () => {
     setResult(null);
     setError(null);
+    setPending(null);
   };
 
-  return { save, reset, result, error, saving };
+  const retry = pending && error ? () => save(pending) : undefined;
+
+  return { save, reset, retry, result, error, saving };
 }
 
 export function readStored(key, fallback) {

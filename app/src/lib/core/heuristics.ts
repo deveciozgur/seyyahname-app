@@ -32,8 +32,10 @@ const GRAMMAR_RULES: [RegExp, string | ((...m: string[]) => string), string, str
   [/\bmake (a )?(photo|photos|picture|pictures)\b/gi, (_m, a, p) => `take ${a ?? ''}${p}`, 'Collocations', 'We take photos (not make).'],
   [/\bmake (a )?mistake(s)? (on|in)\b/gi, (_m, a, s) => `make ${a ?? ''}mistake${s ?? ''} with`, 'Collocations', 'Make a mistake with/about something.'],
   [/\b(very|so) (like|love)\b/gi, (_m, _a, v) => `really ${v}`, 'Adverbs', 'Use "really" (or "very much" at the end): I really like it / I like it very much.'],
-  [/\ba ([aeiou][a-z]+)\b/gi, (m, w) => (/^(uni|use|eu|one|once)/i.test(w) ? m : `an ${w}`), 'Articles', 'Use "an" before a vowel sound: an apple, an hour.'],
-  [/\ban ([bcdfghjklmnpqrstvwxyz][a-z]+)\b/gi, (m, w) => (/^(h(our|onest|onou?r))/i.test(w) ? m : `a ${w}`), 'Articles', 'Use "a" before a consonant sound: a book, a university.'],
+  // The sound counts, not the letter: "a usual day", "a one-off", "a European" (a "you"/"w" sound); "an hour",
+  // "an heir" (silent h). Acronyms such as MBA, SUV or X-ray start with a capital and are left alone.
+  [/\b([Aa]) ([aeiou][a-z]+)\b/g, (m, a, w) => (/^(uni|u[bcdfgjklmpqrstvwxz][aeiou]|eu|ewe|one|once|uk)/.test(w) ? m : `${a}n ${w}`), 'Articles', 'Use "an" before a vowel sound: an apple, an hour.'],
+  [/\b([Aa])n ([bcdfghjklmnpqrstvwxyz][a-z]+)\b/g, (m, a, w) => (/^h(our|onest|onou?r|eir|erb)/.test(w) ? m : `${a} ${w}`), 'Articles', 'Use "a" before a consonant sound: a book, a university.'],
   [/(?<=^|[\s.!?,"(])i(?=\s|'m|'ve|'ll|'d|,|\.|!|\?|$)/g, 'I', CAPITALIZATION, 'The pronoun "I" is always a capital letter.'],
 ];
 

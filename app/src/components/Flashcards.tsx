@@ -117,6 +117,11 @@ export default function Flashcards({ onReviewed }: { onReviewed?: (r: { profile:
             ) : (
               <div className="space-y-2">
                 <p className="text-[13px] text-ink-3">How well did you remember it? (SM-2 quality score, 0-5)</p>
+                {saving !== null && (
+                  <span id="flashcards-saving-note" className="sr-only">
+                    Saving your grade.
+                  </span>
+                )}
                 <div className="grid grid-cols-3 gap-2 sm:grid-cols-6" role="group" aria-label="Recall quality, 0-5">
                   {QUALITIES.map(({ q, label, description, tone }) => (
                     <button
@@ -124,6 +129,7 @@ export default function Flashcards({ onReviewed }: { onReviewed?: (r: { profile:
                       onClick={() => grade(q)}
                       disabled={saving !== null}
                       aria-busy={saving === q || undefined}
+                      aria-describedby={saving !== null ? 'flashcards-saving-note' : undefined}
                       title={description}
                       // While a grade saves: the chosen one stays highlighted, the rest are muted but readable (no opacity fade).
                       className={`flex flex-col items-center gap-0.5 rounded-xl border px-2 py-2.5 transition-colors active:scale-[0.98] disabled:cursor-not-allowed disabled:active:scale-100 ${

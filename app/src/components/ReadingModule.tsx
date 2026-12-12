@@ -170,7 +170,7 @@ export default function ReadingModule({ level, tasks, onActivitySaved, passedIds
           {checked && (
             <motion.section initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] as const }} className="overflow-hidden" aria-label="Key words">
               <div className="mt-9 border-t border-line pt-6">
-                <h3 className="mb-4 text-sm font-semibold">Key words are now in your vault</h3>
+                <h3 className="mb-4 text-sm font-semibold">{activity.result ? 'Key words are now in your vault' : activity.error ? 'Key words (not saved yet)' : 'Key words'}</h3>
                 <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-2">
                   {task.vocab.map((v) => (
                     <div key={v.word}>
@@ -217,7 +217,7 @@ export default function ReadingModule({ level, tasks, onActivitySaved, passedIds
                   <p className="text-sm text-ink-2">{score >= MASTERY ? `Strong reading. This text counts toward ${level} mastery.` : `${correct} right is a solid start. Reread the text and the rest will click; hints are ready if you want them.`}</p>
                 </div>
               </div>
-              <SaveReceipt result={activity.result} error={activity.error} />
+              <SaveReceipt result={activity.result} error={activity.error} onRetry={activity.retry} saving={activity.saving} />
               <div className="flex flex-wrap gap-2">
                 <Button variant="secondary" onClick={() => go(index)}>
                   <ArrowCounterClockwise size={16} /> Try again

@@ -9,6 +9,17 @@ import { env } from './env.ts';
  */
 export const GEMINI_API_VERSION = 'v1beta';
 
+/**
+ * Longest a Gemini call may take. maxDuration in the routes only applies on Vercel; the standalone Node
+ * server would otherwise wait for a stalled upstream as long as the browser stays connected.
+ */
+export const GEMINI_TIMEOUT_MS = 90_000;
+
+/** The caller's signal (the browser went away) combined with the time limit. */
+const withTimeout = (signal?: AbortSignal) => (signal ? AbortSignal.any([signal, AbortSignal.timeout(GEMINI_TIMEOUT_MS)]) : AbortSignal.timeout(GEMINI_TIMEOUT_MS));
+const TIMEOUT_MESSAGE = 'Gemini took too long to answer. Please try again';
+const timedOut = (signal: AbortSignal) => signal.aborted && (signal.reason as Error)?.name === 'TimeoutError';
+
 let client: { key: string; base: string; ai: GoogleGenAI } | null = null;
 
 function ai(): GoogleGenAI {
@@ -35,28 +46,32 @@ export function geminiMessage(err: unknown): string {
   if ((status === 400 && /api key/i.test(msg)) || status === 401 || status === 403) return 'Gemini rejected the API key';
   if (status === 404) return `Gemini model "${env.geminiModel}" was not found. Check GEMINI_MODEL`;
   if (status === 429) return 'Gemini rate limit reached. Please try again in a minute';
-  // The raw message can carry upstream details (request ids, URLs, prompt fragments): log it, don't send it.
-  console.error('Gemini request failed', status || 'no connection', msg);
+  // The raw message can carry upstream details (request ids, URLs, prompt fragments): log the start of it, don't send it.
+  console.error('Gemini request failed', status || 'no connection', msg.slice(0, 300));
   return `Gemini error (${status || 'no connection'}). Please try again`;
 }
 
 /**
- * Triple-Layer feedback as JSON. A schema the model rejects (400) is retried in plain JSON mode.
- * Aborting the signal (the client went away) stops the upstream request.
+ * Triple-Layer feedback as JSON. A schema the model rejects (400) is retried in plain JSON mode; `beforeRetry`
+ * runs first (the route counts the retry against the AI quota). Aborting the signal (the client went away) stops
+ * the upstream request, and so does GEMINI_TIMEOUT_MS.
  */
-export async function generateFeedbackJson(systemInstruction: string, prompt: string, schema?: Record<string, unknown>, signal?: AbortSignal) {
+export async function generateFeedbackJson(systemInstruction: string, prompt: string, schema?: Record<string, unknown>, signal?: AbortSignal, beforeRetry?: () => void) {
   const contents: Content[] = [{ role: 'user', parts: [{ text: prompt }] }];
-  const base = { systemInstruction, responseMimeType: 'application/json', temperature: 0.4, maxOutputTokens: 8192, ...(signal ? { abortSignal: signal } : {}) };
+  const abortSignal = withTimeout(signal);
+  const base = { systemInstruction, responseMimeType: 'application/json', temperature: 0.4, maxOutputTokens: 8192, abortSignal };
   const call = (withSchema: boolean) => ai().models.generateContent({ model: env.geminiModel, contents, config: withSchema && schema ? { ...base, responseJsonSchema: schema } : base });
+  const fail = (err: unknown) => new GeminiError(timedOut(abortSignal) ? TIMEOUT_MESSAGE : geminiMessage(err), timedOut(abortSignal) ? 504 : 502);
   let res;
   try {
     res = await call(true);
   } catch (err) {
-    if (!(schema && err instanceof ApiError && err.status === 400 && !/api key/i.test(err.message))) throw new GeminiError(geminiMessage(err));
+    if (!(schema && err instanceof ApiError && err.status === 400 && !/api key/i.test(err.message))) throw fail(err);
+    beforeRetry?.();
     try {
       res = await call(false);
     } catch (retryErr) {
-      throw new GeminiError(geminiMessage(retryErr));
+      throw fail(retryErr);
     }
   }
   const text = res.text ?? '';
@@ -76,13 +91,15 @@ export function chatContents(messages: ChatMessage[]): Content[] {
   return contents;
 }
 
-/** Streams the coach's reply as text chunks; aborting the signal stops the upstream request. */
+/** Streams the coach's reply as text chunks; aborting the signal stops the upstream request, as does the time limit. */
 export async function* streamChat(systemInstruction: string, contents: Content[], signal: AbortSignal): AsyncGenerator<string> {
+  const abortSignal = withTimeout(signal);
+  const fail = (err: unknown) => new GeminiError(timedOut(abortSignal) ? TIMEOUT_MESSAGE : geminiMessage(err), timedOut(abortSignal) ? 504 : 502);
   let stream;
   try {
-    stream = await ai().models.generateContentStream({ model: env.geminiModel, contents, config: { systemInstruction, temperature: 0.7, maxOutputTokens: 4096, abortSignal: signal } });
+    stream = await ai().models.generateContentStream({ model: env.geminiModel, contents, config: { systemInstruction, temperature: 0.7, maxOutputTokens: 4096, abortSignal } });
   } catch (err) {
-    throw new GeminiError(geminiMessage(err));
+    throw fail(err);
   }
   try {
     for await (const chunk of stream) {
@@ -91,6 +108,6 @@ export async function* streamChat(systemInstruction: string, contents: Content[]
     }
   } catch (err) {
     if (signal.aborted) return;
-    throw new GeminiError(geminiMessage(err));
+    throw fail(err);
   }
 }

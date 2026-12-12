@@ -104,9 +104,11 @@ export default function ListeningModule({ level, tasks, onActivitySaved, passedI
       level,
       score,
       taskId: task.id,
-      fn: task.fn,
-        taskTitle: task.title,
-      summary: `${correct}/${total} correct (gaps ${gaps.filter(gapOk).length}/${gaps.length}, questions ${task.questions.filter(mcOk).length}/${task.questions.length}); played ${plays}× at ${rate}× speed.`,
+      // Without speech synthesis the transcript is shown and the task is reading, not listening: it is saved as
+      // practice and does not clear a listening sub-band slot.
+      fn: hasTTS ? task.fn : undefined,
+      taskTitle: task.title,
+      summary: `${hasTTS ? '' : 'Read, not heard (no speech synthesis in this browser): '}${correct}/${total} correct (gaps ${gaps.filter(gapOk).length}/${gaps.length}, questions ${task.questions.filter(mcOk).length}/${task.questions.length}); played ${plays}× at ${rate}× speed.`,
       details: gaps.filter((g) => !gapOk(g)).map((g) => `Gap: heard "${gapAnswers[g.gap] ?? '-'}", expected "${g.answer}"`),
       vocabulary: task.vocab,
     });
@@ -148,7 +150,7 @@ export default function ListeningModule({ level, tasks, onActivitySaved, passedI
             <div className="text-sm font-medium">{isPlayingAll ? 'Playing the dialogue' : plays ? 'Play again, or tap a single line' : 'Play the dialogue'}</div>
             <div className="text-xs text-ink-3">
               Played {plays}×
-              {!hasTTS && ', speech synthesis is not available in this browser'}
+              {!hasTTS && ', speech synthesis is not available in this browser, so this counts as practice only'}
             </div>
           </div>
           <button
@@ -264,7 +266,7 @@ export default function ListeningModule({ level, tasks, onActivitySaved, passedI
                   <p className="text-sm text-ink-2">{score >= MASTERY ? 'Great ear! Try a faster speed next time.' : `You already caught ${correct}. Replay single lines at 0.7× with first letters on, and the rest will come through.`}</p>
                 </div>
               </div>
-              <SaveReceipt result={activity.result} error={activity.error} />
+              <SaveReceipt result={activity.result} error={activity.error} onRetry={activity.retry} saving={activity.saving} />
               <div className="flex flex-wrap gap-2">
                 <Button variant="secondary" onClick={() => go(index)}>
                   <ArrowCounterClockwise size={16} /> Try again

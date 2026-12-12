@@ -2,12 +2,16 @@
 
 // Page bodies: each page of app/(coach) renders one of these; they take the profile and actions from
 // the shared shell.
+// Each page body is its own chunk (next/dynamic), so a page loads only its own view and not, for example, the task
+// bank on the Vault page. They still render on the server, so the first paint has no placeholder.
+import dynamic from 'next/dynamic';
 import { useCoach } from '@/components/CoachShell';
-import Studio from '@/components/Studio';
-import Roadmap from '@/components/Roadmap';
-import Vault from '@/components/Vault';
-import SessionsView from '@/components/SessionsView';
 import CoachChat from '@/components/CoachChat';
+
+const Studio = dynamic(() => import('@/components/Studio'));
+const Roadmap = dynamic(() => import('@/components/Roadmap'));
+const Vault = dynamic(() => import('@/components/Vault'));
+const SessionsView = dynamic(() => import('@/components/SessionsView'));
 
 export function StudioView() {
   const { profile, onActivitySaved, refreshKey } = useCoach();

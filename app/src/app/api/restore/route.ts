@@ -1,5 +1,5 @@
 // Restore a daily backup from DATA_DIR/backups (Archive → Restore a backup).
-//   GET          → { backups: [{ id: "YYYY-MM-DD" | "before-restore", savedAt }] }, newest first
+//   GET          → { backups: [{ id: "YYYY-MM-DD" | "before-restore-YYYYMMDDTHHMMSS", savedAt }] }, newest first
 //   POST { id }  → SaveResponse; the coach files are replaced and the version goes up, so other devices reload
 import type { NextRequest } from 'next/server';
 import type { SaveResponse } from '../../../lib/api-contract.ts';

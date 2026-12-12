@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowRight, Eye, EyeSlash, LockSimple, CircleNotch, Check } from '@phosphor-icons/react';
-import { api } from '@/api';
+import { verifyPin } from '@/lib/auth-client';
 
 // error: the PIN was rejected (or locked out); retry: the check itself failed (network, timeout, server).
 type Phase = 'idle' | 'submitting' | 'success' | 'error' | 'retry';
@@ -95,7 +95,7 @@ export default function Gatekeeper({ next = null, digits = null, configured = tr
       setPhase('submitting');
       setError(null);
       try {
-        await api.verify(pin);
+        await verifyPin(pin);
         setPhase('success');
         // The coach lives in its own page on phones and tablets, and in the right-hand column of the
         // studio on wide screens.

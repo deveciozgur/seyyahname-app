@@ -2,6 +2,47 @@
 
 Notable changes to Seyyahname. Newest first; dates are YYYY-MM-DD.
 
+## 2026-12-12
+
+### Data safety
+- Saves and restores go through one journaled commit: every file is written and synced to a temporary file first, a
+  small journal (`.commit.json`) lists the renames, and a server that stops mid-save finishes the save on its next
+  start. The save counter (`.version`) never goes backwards, even after it is deleted.
+- A data file that disappears while the server runs now answers 503 with a log line instead of being recreated empty
+  (a restart recreates it). Session logs need a real, recent date.
+- Daily backups are copied into a temporary folder and renamed when complete, so a failed copy never counts as the
+  day's backup; they are named by the learner's day (`APP_TZ`, default Europe/Istanbul).
+- Restore keeps the last 5 "Before the restore" copies (timestamped) and takes the day's backup first. A stale save
+  lock is taken over safely; the lock wait is longer than the stale limit.
+
+### AI and logging
+- Gemini calls time out after 90 seconds (504 for feedback); the plain-JSON retry checks the daily AI limit first.
+  The chat stream sends a heartbeat every 15 seconds so proxies do not cut long replies, and the browser sends only
+  the last 24 chat turns.
+- The server writes one-line JSON logs for sign-ins, lockouts, AI calls (duration and outcome), backup downloads,
+  restores and save conflicts. The coach chat is told that it cannot save words or patterns.
+
+### Progress rules
+- The same task done again on the same day earns no task or score XP and does not move the confidence index; a
+  reading or listening retry after the answers were shown cannot clear a sub-band slot that day.
+- Listening without speech synthesis in the browser counts as practice only. Quick play moves the confidence index
+  for the first 3 rounds a day. One date is used for the whole activity, so a task finished at midnight is not split
+  across two days.
+- Article advice follows capitals and sound: "a usual day" and "an hour" are left alone, "A apple" becomes "An apple".
+
+### App
+- A failed save shows "Try saving again" with the same answer (no new AI call). Reading says "Key words are now in
+  your vault" only after the save.
+- Accessibility: the writing word counter announces only reaching the target; disabled grade buttons say why;
+  warm-up errors are alerts; task picker buttons have larger tap targets and name the task.
+- Smaller pages: each page loads only its own view, the roadmap loads the writing and speaking modules on demand, and
+  the lock screen no longer loads the coaching store.
+- The signed-in redirect away from `/unlock` is not cached.
+
+### Docs
+- `DEPLOYMENT.md`: all API routes and data files, `APP_TZ` and `HOSTNAME`, the new undo copies and a safer manual
+  restore.
+
 ## 2026-12-11
 
 ### Review fixes (from `ARCHITECTURE_REVIEW.md`)

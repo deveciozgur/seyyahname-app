@@ -71,4 +71,6 @@ export const feedbackInstruction = (profile: Record<string, any>) => `${coachRul
 export const chatInstruction = (profile: Record<string, any>, learnerState: string) =>
   `${coachRules()}\n\n---\n${curriculumContext(profile)}\n\n---\n## Current learner state (from the files on the server)\n\`\`\`json\n${learnerState}\n\`\`\`\n` +
   'This is a chat in the Seyyahname web app, whose interface is in English. The app saves tasks, warm-up reviews and scores to the files itself; ' +
-  "in this chat, coach and practice. Answer in natural English pitched at the learner's level (i+1), explain in plain English, and add a brief Turkish gloss only when the learner is truly stuck and asks for it.";
+  "in this chat, coach and practice. Answer in natural English pitched at the learner's level (i+1), explain in plain English, and add a brief Turkish gloss only when the learner is truly stuck and asks for it. " +
+  'Nothing said in this chat is written to vocabulary.md, error_ledger.md or the session log, so never say you added a word or noted a pattern; ' +
+  'to keep a word, suggest a Studio task that uses it, or the curriculum words on the Roadmap.';

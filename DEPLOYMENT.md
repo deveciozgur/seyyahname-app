@@ -8,9 +8,9 @@ Seyyahname runs as a single Node.js server: the pages, the lock screen, the data
 |---|---|---|
 | Interface | `app/src/app/(coach)/*`, `/unlock` | Next.js App Router pages. The coaching logic (SM-2, sub-bands, curriculum, error ledger) runs in the browser. |
 | Gate | `app/src/proxy.ts` | Without a session, every page redirects to `/unlock`. |
-| API | `/api/auth`, `/api/state`, `/api/feedback`, `/api/chat` | PIN → JWT session cookie; atomic reads and writes of the data files; Gemini JSON feedback and streaming chat. |
+| API | `/api/auth`, `/api/state`, `/api/feedback`, `/api/chat`, `/api/backup`, `/api/restore`, `/api/health` | PIN → JWT session cookie; atomic reads and writes of the data files; Gemini JSON feedback and streaming chat; backup download and restore; a public health check. |
 | Rules | `CLAUDE.md` | Copied into `.next/standalone/` at build time and sent to Gemini as the system instruction. |
-| Data | `DATA_DIR` (default `app/data/`) | `profile.json`, `vocabulary.md`, `error_ledger.md`, `sessions/`. Created from templates on the first request if missing. |
+| Data | `DATA_DIR` (default `app/data/`) | `profile.json`, `vocabulary.md`, `error_ledger.md`, `sessions/`, plus `.version` (save counter), `.lock` (brief, during a save), `.commit.json` (only while a save is being written; finished on the next start if the server stopped mid-save) and `backups/`. Created from templates on the server's first request; a file that disappears while the server runs is reported (503, server log) instead of being silently recreated empty. |
 
 The marketing site for the root domain is a separate, self-contained page in `landing/index.html` (one file, nothing else to upload: put it in `public_html`. After editing classes in it, run `node landing/build-css.mjs` to recompile the inlined Tailwind CSS).
 
@@ -50,6 +50,8 @@ Open the panel's "Environment variables" section (template: `app/.env.example`).
 | `COACH_RULES_FILE` | No | Path to the coach rulebook (`CLAUDE.md`) when it is not next to the server; the build copies it into `.next/standalone` already. |
 | `GEMINI_BASE_URL` | No | Tests only: a stand-in Gemini endpoint. Only `https://` or `http://` on localhost is accepted, because the API key is sent there. |
 | `SITE_URL` | No | Public address for canonical links and share previews (OpenGraph/Twitter). Every page is rendered per request (the Content Security Policy nonce requires it), so a change takes effect on restart. Defaults to `https://app.seyyahname.com` in production. |
+| `APP_TZ` | No | IANA time zone of the learner (default `Europe/Istanbul`). Names the daily backup folders and the backup zip by the learner's day when the server runs on UTC. |
+| `HOSTNAME` | No | Address `server.js` listens on (default all interfaces). Behind Nginx on a VPS set `HOSTNAME=127.0.0.1`, so the app is reachable only through the proxy. |
 | `PORT` | Set by the panel | Port for `npm start` (default 3000). |
 
 ## 3. Start the app
@@ -68,7 +70,7 @@ PORT=3000 pm2 start npm --name seyyahname -- start
 pm2 save
 ```
 
-Route traffic in Nginx with `proxy_pass http://127.0.0.1:3000;`. Add `proxy_buffering off;` so the chat streams; the API already sends `X-Accel-Buffering: no`. For the real visitor IP add `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;` and set `TRUST_PROXY=1` for the app, and for HTTPS add `proxy_set_header X-Forwarded-Proto $scheme;`.
+Start it with `HOSTNAME=127.0.0.1` as well, so port 3000 is not open to the internet, and route traffic in Nginx with `proxy_pass http://127.0.0.1:3000;`. Add `proxy_buffering off;` so the chat streams; the API already sends `X-Accel-Buffering: no`. For the real visitor IP add `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;` and set `TRUST_PROXY=1` for the app, and for HTTPS add `proxy_set_header X-Forwarded-Proto $scheme;`.
 
 ## 4. Migrating data from the PHP version
 
@@ -107,6 +109,8 @@ rm -rf ../seyyahname-previous-build && cp -r app/.next/standalone ../seyyahname-
 git pull
 cd app && npm ci && npm run build
 # "Restart" in the panel, or: pm2 restart seyyahname
+# The build replaces .next/standalone while the old server still runs from it. On a busy VPS, build in a second
+# checkout and swap the folders instead, so the running server never serves half-written files.
 curl -fsS https://app.seyyahname.com/api/health                 # {"ok":true}
 ```
 
@@ -127,8 +131,8 @@ cd .. && git checkout "$(cat ../seyyahname-previous-commit)"     # keep the code
 
 - **Automatic:** before the first save of each day, the three main files and `sessions/` are copied to `DATA_DIR/backups/YYYY-MM-DD/`; the last 14 copies are kept. They sit on the same disk as the data, so they do not survive a lost disk or a deleted folder.
 - **Off the server:** in the app, **Archive → Download backup** (`GET /api/backup`, signed in) downloads every coach file (`profile.json`, `vocabulary.md`, `error_ledger.md`, `sessions/*.md`) as one `.zip`. Download it regularly, for example weekly, and keep it somewhere other than the server.
-- **Restore in the app:** Archive → Restore a backup lists the daily copies on the server (the start of each of the last 14 days). Pick one and confirm: `profile.json`, `vocabulary.md` and `error_ledger.md` are replaced (session logs stay), other open devices reload, and the replaced files are kept as "Undo the last restore" (`DATA_DIR/backups/before-restore/`).
-- **Restore by hand** (a downloaded zip, or when the app does not start): stop the app, unzip the backup (or take a `backups/YYYY-MM-DD/` folder) and copy its files into `DATA_DIR`, keeping `sessions/` as a subfolder. Delete `DATA_DIR/.version` so open browsers reload instead of saving over the restored files, then start the app.
+- **Restore in the app:** Archive → Restore a backup lists the daily copies on the server (the start of each of the last 14 days). Pick one and confirm: `profile.json`, `vocabulary.md` and `error_ledger.md` are replaced (session logs stay), other open devices reload, and the replaced files are kept as "Before the restore at <time>" (`DATA_DIR/backups/before-restore-YYYYMMDDTHHMMSS/`, the last 5 restores). Restoring the newest of those undoes the restore. Each restore also takes the day's automatic copy first, if there is none yet.
+- **Restore by hand** (a downloaded zip, or when the app does not start): stop the app, unzip the backup (or take a `backups/YYYY-MM-DD/` folder) and copy its files into `DATA_DIR`, keeping `sessions/` as a subfolder. Delete `DATA_DIR/.version` (and `.commit.json`, if present) so open browsers reload instead of saving over the restored files, then start the app. The server sets a fresh save counter from the clock, so it never goes backwards.
 
 ## 8. Continuous integration
 

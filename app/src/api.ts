@@ -8,6 +8,7 @@ import { createMutator } from '@/lib/core/mutator';
 import { readChatEvents } from '@/lib/core/chat-events';
 import { CSRF_HEADER, CSRF_VALUE, type AuthStatus, type ChatMessage, type ChatRequest, type FeedbackRequest, type FeedbackResponse, type VerifyResponse } from '@/lib/api-contract';
 import { ApiError, LOCKED_EVENT, RemoteFS, request } from '@/lib/remote-fs';
+import { verifyPin } from '@/lib/auth-client';
 
 export { LOCKED_EVENT };
 
@@ -52,8 +53,7 @@ export const api = {
     aiReady = s.ai;
     return s;
   },
-  // A server that never answers must not leave the lock screen on "Verifying…" forever.
-  verify: (pin: string) => request<VerifyResponse>('/api/auth', { body: { pin }, signal: AbortSignal.timeout(15_000) }),
+  verify: verifyPin,
   async logout() {
     await request<VerifyResponse>('/api/auth', { method: 'DELETE' });
     files.loaded = false;

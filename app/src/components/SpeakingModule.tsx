@@ -185,6 +185,9 @@ export default function SpeakingModule({ level, tasks, onActivitySaved, passedId
   // The frustration shield halves the target time.
   const targetSec = shield ? Math.ceil(task.targetSec / 2) : task.targetSec;
   const progress = Math.min(1, r.elapsed / targetSec);
+  // Word target: a slow 30 words a minute over the target time. Feedback scores a shorter answer lower (offline and
+  // in the Gemini prompt), and the fatigue check compares against it.
+  const minWords = Math.max(5, Math.round(targetSec / 2));
 
   async function analyze() {
     r.stop();
@@ -194,7 +197,7 @@ export default function SpeakingModule({ level, tasks, onActivitySaved, passedId
     activity.reset();
     try {
       const durationSec = Math.round(r.elapsed) || null;
-      const fb = await api.feedback({ mode: 'speaking', text: transcript, level, durationSec, task: { title: task.title, prompt: task.prompt, grammarFocus: task.grammarFocus } });
+      const fb = await api.feedback({ mode: 'speaking', text: transcript, level, durationSec, task: { title: task.title, prompt: task.prompt, grammarFocus: task.grammarFocus, minWords, maxWords: minWords * 4 } });
       setFeedback(fb);
       await activity.save({
         skill: 'speaking',
@@ -205,8 +208,7 @@ export default function SpeakingModule({ level, tasks, onActivitySaved, passedId
         targetCanDo: task.targetCanDo,
         taskTitle: task.title,
         response: transcript,
-        // Word target for the fatigue check: a slow 30 words a minute over the target time.
-        minWords: Math.round(targetSec / 2),
+        minWords,
         summary: `${fb.summary} (estimated ${fb.estimatedLevel}; ${fb.speaking?.wordCount ?? 0} words in ${durationSec ?? '?'}s${fb.speaking?.wpm ? `, ${fb.speaking.wpm} wpm` : ''}; ${fb.source} feedback)`,
         ...feedbackToActivity(fb),
       });
@@ -360,7 +362,7 @@ export default function SpeakingModule({ level, tasks, onActivitySaved, passedId
             {error}
           </p>
         )}
-        <SaveReceipt result={activity.result} error={activity.error} />
+        <SaveReceipt result={activity.result} error={activity.error} onRetry={activity.retry} saving={activity.saving} />
       </div>
 
       <div className="@4xl:sticky @4xl:top-24 @4xl:self-start">
