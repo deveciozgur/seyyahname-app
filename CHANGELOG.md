@@ -4,6 +4,13 @@ Notable changes to Seyyahname. Newest first; dates are YYYY-MM-DD.
 
 ## 2026-12-12
 
+### Error ledger
+- Patterns resolve on their key form (ARCH-3): the changed words of a row plus one word of context ("she work" →
+  "she works"), worked out from the row's own cells by `app/src/lib/core/pattern-key.ts`. Correct use in a sentence
+  the feedback never quoted now earns the streak credit, the old slip in a new sentence blocks it, and the same slip
+  in another sentence adds to the existing row's Count instead of opening a new row. `error_ledger.md` keeps its
+  columns.
+
 ### Types
 - The core logic (`app/src/lib/core`) is typed and compiled with `noImplicitAny`: `types.ts` exports `Profile`,
   `ActivityInput`, `Feedback`, `Task` and the vocabulary and ledger row shapes. The API client and the activity hook

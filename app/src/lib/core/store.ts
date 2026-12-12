@@ -19,6 +19,7 @@ import { normalizeProfile, overallBand, validateProfile } from './schema.ts';
 import { addDays, intervalDays, preview, schedule, toQuality } from './srs.ts';
 import { applyEvidence, curriculumState, maxBand } from './curriculum.ts';
 import { isCapitalization } from './spelling.ts';
+import { patternKey } from './pattern-key.ts';
 import { cap, clock, today } from './util.ts';
 import { BANDS, FUNCTIONS, FUNCTION_INFO, LEVELS, SKILLS, bandLevel, nextBand } from '../cefr-data.ts';
 import type { ActivityInput, BandProgress, ErrorInput, FnName, HistoryEvent, Ledger, LedgerRow, Profile, ProfilePatch, ResolvedRow, SrsQueueItem, VocabInput, VocabRow } from './types.ts';
@@ -402,7 +403,14 @@ async function logErrorsUnlocked(entries: ErrorInput[], date = today()) {
   const logged: (LedgerRow & { repeated: boolean })[] = [];
   for (const e of entries) {
     if (!e.before || !e.after) continue;
-    const existing = active.find((r) => norm(r.before) === norm(e.before) || (sameCategory(r.category, e.category) && norm(r.after) === norm(e.after)));
+    // The same slip in another sentence ("she work at a school" after "she work in a bank") is the same pattern:
+    // rows also match on their key form, so it adds to the Count instead of opening a new row.
+    const key = patternKey(e.before, e.after, isCapitalization(e.category));
+    const sameKey = (r: LedgerRow) => {
+      const k = key && sameCategory(r.category, e.category) ? patternKey(r.before, r.after, isCapitalization(r.category)) : null;
+      return k !== null && key !== null && norm(k.before) === norm(key.before) && norm(k.after) === norm(key.after);
+    };
+    const existing = active.find((r) => norm(r.before) === norm(e.before) || (sameCategory(r.category, e.category) && norm(r.after) === norm(e.after)) || sameKey(r));
     if (existing) {
       // One count per pattern per day: resubmitting the same text must not inflate it.
       if (existing.lastSeen !== date) existing.count += 1;
@@ -431,6 +439,8 @@ function containsPhrase(text: string, phrase: unknown, caseSensitive: boolean) {
 /**
  * Credits correct use of logged patterns in a learner response: +1 streak per day when the correct form
  * appears and the old pattern does not. Patterns reaching the streak target move to Resolved.
+ * The correct form is the row's corrected fragment or its key form (the changed words with one word of context),
+ * so the learner does not have to repeat the old sentence to get the credit.
  */
 async function creditCorrectUseUnlocked(response: string | undefined, skipIds: Set<string>, date = today()): Promise<{ credited: LedgerRow[]; resolvedNow: LedgerRow[] }> {
   if (!response?.trim()) return { credited: [], resolvedNow: [] };
@@ -441,7 +451,10 @@ async function creditCorrectUseUnlocked(response: string | undefined, skipIds: S
     // The session where the pattern happened never counts; later sessions count once each.
     if (skipIds.has(e.id) || e.lastCorrect === date || e.lastSeen === date) continue;
     const cs = isCapitalization(e.category);
-    if (containsPhrase(response, e.after, cs) && !containsPhrase(response, e.before, cs)) {
+    const key = patternKey(e.before, e.after, cs);
+    const used = containsPhrase(response, e.after, cs) || (key !== null && containsPhrase(response, key.after, cs));
+    const slipped = containsPhrase(response, e.before, cs) || (key !== null && containsPhrase(response, key.before, cs));
+    if (used && !slipped) {
       e.streak += 1;
       e.lastCorrect = date;
       credited.push({ ...e });

@@ -15,7 +15,8 @@ tests still compile without it), OPS-1/2/3 (deployed from `seyyahname-app` on No
 DEP-1, SEC-3 (the X-Real-IP fallback is removed and sign-in log lines show the X-Forwarded-For hop count; whether
 Hostinger's last hop is shared still has to be read from the live log), ARCH-2 (the chat is told it cannot save, and the
 browser sends the last 24 turns; a "save to vault" action is not built), TEST-1 (coverage, repeat and article tests).
-Open: ARCH-1 and ARCH-3.
+ARCH-3 is done without a format change: the key form is derived from each row's Error and Correct cells
+(`pattern-key.ts`), not stored. Open: ARCH-1.
 
 ## Snapshot
 

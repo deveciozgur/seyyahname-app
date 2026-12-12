@@ -229,6 +229,42 @@ test('error ledger: repeat resets streak; 3 later sessions of correct use resolv
   assert.equal((await store.readErrors()).active.length, 0);
 });
 
+test('error ledger: the key form credits correct use in a new sentence and joins the same slip elsewhere', async () => {
+  const write = (response: string, errors: { category: string; before: string; after: string; rule: string }[] = []) => store.completeActivity({ skill: 'writing', level: 'A1', fn: 'interactional', score: 50, taskId: 'w-key', taskTitle: 'w-key', response, errors });
+  const ledgerPath = path.join(tmp, 'error_ledger.md');
+  const nextDay = async () => {
+    const txt = await fs.readFile(ledgerPath, 'utf8');
+    await fs.writeFile(ledgerPath, txt.replaceAll(T(), '2000-01-01'));
+  };
+  const rule = 'he/she/it + verb-s';
+  await write('she work in a bank', [{ category: 'Present simple', before: 'she work in a bank', after: 'she works in a bank', rule }]);
+  await nextDay();
+
+  // The same slip in another sentence adds to the same row.
+  let r = await write('she work at a school', [{ category: 'Present simple', before: 'she work at a school', after: 'she works at a school', rule }]);
+  assert.equal(r.loggedErrors[0].repeated, true);
+  assert.equal(r.loggedErrors[0].count, 2);
+  assert.equal((await store.readErrors()).active.length, 1, 'no second row for the same pattern');
+  await nextDay();
+
+  // The old slip in a new sentence blocks the credit, even next to the correct form.
+  r = await write('My sister is a nurse. She work at night but she works hard.');
+  assert.equal(r.credited.length, 0);
+
+  // Correct use in a sentence the feedback never quoted counts.
+  r = await write('My sister is a nurse and she works at night.');
+  assert.equal(r.credited.length, 1);
+  assert.equal(r.credited[0].streak, 1);
+
+  // Another subject is another pattern: no credit from "he works".
+  await nextDay();
+  r = await write('My brother is a driver and he works at night.');
+  assert.equal(r.credited.length, 0);
+
+  const md = await fs.readFile(ledgerPath, 'utf8');
+  assert.match(md, /\| # \| Category \| Error \(before\) \| Correct \(after\) \| Rule \/ Note \| Count \| First Seen \| Last Seen \| Correct Streak \| Last Correct \|/, 'the ledger keeps its columns');
+});
+
 test('profile validation and safe session paths', async () => {
   const p = await store.readProfile();
   await assert.rejects(store.writeProfile({ ...p, target_cefr: 'Z9' }), /target_cefr must be/);
