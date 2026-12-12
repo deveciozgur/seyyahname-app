@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createStorage } from './storage.ts';
 import { createSessionToken, revokeAllTokens, verifySessionToken } from './session.ts';
-import { AI_PER_MINUTE, GLOBAL_MAX_FAILS, MAX_FAILS, WINDOW_MS, aiBusyMessage, clientIp, createAiQuota, createLimiter } from './rate-limit.ts';
+import { AI_PER_MINUTE, GLOBAL_MAX_FAILS, MAX_FAILS, WINDOW_MS, aiBusyMessage, clientIp, createAiQuota, createLimiter, filePersist, proxyTrace } from './rate-limit.ts';
 import { curriculumContext } from './coach-prompt.ts';
 import { GeminiError, chatContents, geminiMessage, generateFeedbackJson } from './gemini.ts';
 import { contentSecurityPolicy, createNonce } from './csp.ts';
@@ -186,6 +186,38 @@ test('pin limiter locks an address after 5 failures and everyone after 30', () =
   assert.ok(l.wait('3.3.3.3') > 0);
 });
 
+test('PIN and AI limits survive a restart through DATA_DIR/.limits.json', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'seyyahname-limits-'));
+  const file = () => path.join(dir, '.limits.json');
+  let t = 1_000_000;
+  try {
+    const before = createLimiter(() => t, filePersist('pin', file));
+    for (let i = 0; i < MAX_FAILS; i++) before.fail('1.1.1.1');
+    const quota = createAiQuota(() => 2, () => t, filePersist('ai', file));
+    assert.equal(quota.take(), 0);
+    assert.equal(quota.take(), 0);
+
+    // A new process: fresh objects, the same file.
+    const after = createLimiter(() => t, filePersist('pin', file));
+    assert.ok(after.wait('1.1.1.1') > 0, 'the lockout is still in force');
+    assert.equal(after.wait('2.2.2.2'), 0);
+    assert.ok(createAiQuota(() => 2, () => t, filePersist('ai', file)).take() > 0, 'the daily allowance is not handed out again');
+    assert.deepEqual(Object.keys(JSON.parse(await fs.readFile(file(), 'utf8'))).sort(), ['ai', 'pin'], 'both sections share the file');
+
+    t += WINDOW_MS + 1;
+    assert.equal(after.wait('1.1.1.1'), 0, 'and it still ends on time');
+
+    // A damaged file or a missing folder never blocks a request.
+    await fs.writeFile(file(), '{not json');
+    assert.equal(createLimiter(() => t, filePersist('pin', file)).wait('1.1.1.1'), 0);
+    const gone = createLimiter(() => t, filePersist('pin', () => path.join(dir, 'missing', '.limits.json')));
+    for (let i = 0; i < MAX_FAILS; i++) gone.fail('3.3.3.3');
+    assert.ok(gone.wait('3.3.3.3') > 0, 'without a data folder the limiter still works in memory');
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
 test('clientIp trusts proxy headers only with TRUST_PROXY', (t) => {
   const saved = process.env.TRUST_PROXY;
   t.after(() => {
@@ -194,12 +226,17 @@ test('clientIp trusts proxy headers only with TRUST_PROXY', (t) => {
   });
   const forged = new Headers({ 'x-forwarded-for': 'forged, 9.9.9.9', 'x-real-ip': '8.8.8.8' });
   assert.equal(clientIp(forged, true), '9.9.9.9', 'the last hop is the one the proxy added');
-  assert.equal(clientIp(new Headers({ 'x-real-ip': '8.8.8.8' }), true), '8.8.8.8');
+  assert.equal(clientIp(new Headers({ 'x-real-ip': '8.8.8.8' }), true), 'local', 'X-Real-IP alone is not trusted');
   assert.equal(clientIp(forged, false), 'local', 'without a proxy the headers are ignored');
   delete process.env.TRUST_PROXY;
   assert.equal(clientIp(forged), 'local');
   process.env.TRUST_PROXY = '1';
   assert.equal(clientIp(forged), '9.9.9.9');
+
+  // The sign-in log says which header supplied the address.
+  assert.deepEqual(proxyTrace(forged, true), { via: 'xff', hops: 2 });
+  assert.deepEqual(proxyTrace(new Headers(), true), { via: 'none', hops: 0 });
+  assert.deepEqual(proxyTrace(forged, false), { via: 'off', hops: 0 });
 });
 
 test('request bodies stop at the size limit, with or without Content-Length', async () => {

@@ -2,7 +2,7 @@
 // following the coach rules. Falls back to the offline heuristic engine when no API key is set
 // on the server or a request fails, so the app always works.
 
-import { heuristicFeedback, speakingMetrics } from './heuristics.ts';
+import { applyLengthGate, heuristicFeedback, speakingMetrics } from './heuristics.ts';
 import { readErrors, readProfile } from './store.ts';
 import { bandStatus, curriculumState, getBand } from './curriculum.ts';
 import type { FeedbackRequest } from '../api-contract.ts';
@@ -81,6 +81,7 @@ function buildPrompt({ mode, text, level, task, profile, topErrors, canDos = [] 
       '- ipa: give British IPA between slashes for the key corrected word (grammar) and for each upgrade word (vocabulary).',
       '- pronunciation: up to 5 words from the learner text that a Turkish speaker may mispronounce, with IPA and a one-line tip.',
       mode === 'speaking' ? '- This is a speech-to-text transcript: ignore punctuation and capitalization, and judge spoken grammar, collocations and fluency.' : '',
+      task.minWords ? `- Length: an answer under ${task.minWords} words has not fully achieved the task. Keep its score under 80; the app tells the learner how many words are missing.` : '',
       '- If a recurring error appears again, list it first.',
       canDos.length
         ? `- can_do_ids: list the ids of the Can-Do statements below that this response clearly and successfully demonstrates (task achieved, meaning clear). Be strict: if unsure, leave it out. Empty list if none.\n<curriculum_can_dos band="${profile.curriculum?.band ?? profile.sub_band}">\n${canDos.map((c) => `${c.id}: ${c.text}`).join('\n')}\n</curriculum_can_dos>`
@@ -143,7 +144,8 @@ export async function generateFeedback(input, ask: AskJson | null) {
     data.can_do_ids = canDos.length && Array.isArray(data.can_do_ids) ? data.can_do_ids.filter((id) => canDos.some((c) => c.id === id)) : undefined;
     const result: any = { source: 'gemini', model: reply.model, ...data, strength: data.strengths[0] ?? '' };
     if (mode === 'speaking') result.speaking = { ...speakingMetrics(text, durationSec), ipa: data.pronunciation };
-    return result;
+    // The model sees the target length, but the pass mark must not depend on how strictly it applies it.
+    return applyLengthGate(result, { mode, text, task: input.task });
   } catch (err) {
     const reason = err instanceof SyntaxError ? 'The AI response could not be read' : err.message;
     return { ...heuristicFeedback(input), warning: `${reason}. Showing offline feedback instead.` };

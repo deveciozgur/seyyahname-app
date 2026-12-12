@@ -81,6 +81,27 @@ test('an unreadable or failed AI answer falls back to offline feedback with a wa
   assert.match(down.warning, /Gemini error \(503\)\. Showing offline feedback instead\./);
 });
 
+test('an answer under the word target cannot pass, offline or with the AI', async () => {
+  const short = { ...input, text: 'My name is Ali and I live in Izmir with my family.', task: { ...input.task, minWords: 30, maxWords: 60 } };
+  const offline = await fb.generateFeedback(short, null);
+  assert.ok(offline.score <= 79, 'offline: 12 of 30 words stays under the pass mark');
+  assert.match(offline.summary, /You wrote 12 of 30\+ words/);
+
+  const generous = fakeAsk(JSON.stringify({ strengths: ['Clear'], score: 95, summary: 'Lovely.' }));
+  const ai = await fb.generateFeedback(short, generous.ask);
+  assert.equal(ai.score, 79, 'a generous AI score is capped');
+  assert.match(ai.summary, /^Lovely\. You wrote 12 of 30\+ words/);
+  assert.match(generous.calls[0].prompt, /under 30 words has not fully achieved the task/);
+
+  const long = { ...short, text: Array(30).fill('word').join(' ') };
+  const full = await fb.generateFeedback(long, fakeAsk(JSON.stringify({ strengths: ['Clear'], score: 95 })).ask);
+  assert.equal(full.score, 95, 'at the target the score is left alone');
+  assert.equal(full.lengthNote, undefined);
+
+  const spoken = await fb.generateFeedback({ ...short, mode: 'speaking', durationSec: 5 }, null);
+  assert.match(spoken.summary, /You said 12 of 30\+ words/);
+});
+
 test('speaking feedback adds fluency metrics and the IPA list', async () => {
   const { ask } = fakeAsk(JSON.stringify({ strengths: ['Nice'], score: 80, pronunciation: [{ word: 'work', ipa: '/wɜːk/', tip: 'Not "vork".' }] }));
   const r = await fb.generateFeedback({ ...input, mode: 'speaking', durationSec: 10 }, ask);

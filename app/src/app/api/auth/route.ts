@@ -9,7 +9,7 @@ import type { AuthStatus, VerifyRequest, VerifyResponse } from '../../../lib/api
 import { APP_VERSION, env } from '../../../lib/server/env.ts';
 import { HttpError, assertAuthenticated, assertConfigured, assertSameApp, handle, isAuthenticated, isSecure, json, readJson } from '../../../lib/server/http.ts';
 import { log } from '../../../lib/server/log.ts';
-import { clientIp, lockedMessage, pinLimiter } from '../../../lib/server/rate-limit.ts';
+import { clientIp, lockedMessage, pinLimiter, proxyTrace } from '../../../lib/server/rate-limit.ts';
 import { DEVICE_COOKIE, DEVICE_COOKIE_PATH, SESSION_COOKIE, cookieOptions, createDeviceToken, createSessionToken, revokeAllTokens, verifyDeviceToken } from '../../../lib/server/session.ts';
 
 export const dynamic = 'force-dynamic';
@@ -43,13 +43,13 @@ export function POST(req: NextRequest) {
     const { pin } = await readJson<VerifyRequest>(req, 4096);
     if (typeof pin !== 'string' || !pin || !samePin(pin, env.pin)) {
       const locked = pinLimiter.fail(ip, trusted);
-      log('auth.fail', { ip, trusted, locked: Boolean(locked) });
+      log('auth.fail', { ip, trusted, locked: Boolean(locked), ...proxyTrace(req.headers) });
       // The attempt that triggers the lockout carries Retry-After too, like every locked request after it.
       if (locked) return json({ error: lockedMessage(locked) }, 429, { 'Retry-After': String(Math.ceil(locked / 1000)) });
       throw new HttpError('Incorrect PIN.', 401);
     }
     pinLimiter.clear(ip);
-    log('auth.ok', { ip, trusted });
+    log('auth.ok', { ip, trusted, ...proxyTrace(req.headers) });
     const secure = isSecure(req);
     const session = await createSessionToken();
     const device = await createDeviceToken();

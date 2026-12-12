@@ -9,10 +9,12 @@ the host. The previous audit (`PROJECT_HEALTH_AUDIT.md`) is fully closed; this l
 **Status (2026-12-12):** fixed in 232a999: RULE-1, RULE-4, RULE-5, BUG-1, BUG-2, UX-2, SEC-1, SEC-2, SEC-4. Fixed
 since (see `CHANGELOG.md`, 2026-12-12): PROD-1 (B1-C2 tasks plus a coverage test), DATA-1..4, OPS-4, OPS-5, OBS-1,
 REL-1, LIM-1 (date check and size warning), MEM-1 (no extra copy), HEUR-1, RULE-3, RULE-6, RULE-7, DAY-1, UX-1, A11Y-1,
-PERF-1, DOC-1, plus a speaking length target (RULE-2, speaking part). Partly done: DEP-1 and SEC-3 (documented only;
-the X-Real-IP fallback stays until the Hostinger proxy headers are checked), TEST-1 (coverage, repeat and article
-tests). Open: OPS-1/2/3 (owner, deploy blocked by the lost GitHub access), the
-writing part of RULE-2, TYPE-1, ARCH-1/2/3 and SCALE-1.
+PERF-1, DOC-1, RULE-2 (a length gate for writing and speaking, offline and AI), SCALE-1 (limits mirrored to
+`DATA_DIR/.limits.json`, `server.start` log line), OPS-1/2/3 (deployed from `seyyahname-app` on Node 22). Partly done:
+DEP-1, SEC-3 (the X-Real-IP fallback is removed and sign-in log lines show the X-Forwarded-For hop count; whether
+Hostinger's last hop is shared still has to be read from the live log), ARCH-2 (the chat is told it cannot save, and the
+browser sends the last 24 turns; a "save to vault" action is not built), TEST-1 (coverage, repeat and article tests).
+Open: TYPE-1, ARCH-1 and ARCH-3.
 
 ## Snapshot
 

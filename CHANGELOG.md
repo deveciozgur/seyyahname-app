@@ -4,6 +4,15 @@ Notable changes to Seyyahname. Newest first; dates are YYYY-MM-DD.
 
 ## 2026-12-12
 
+### Assessment and limits
+- Writing and speaking: an answer under the task's word target cannot pass. Its score stays at 79 or lower, with
+  offline and with AI feedback alike, and the summary says how many words are missing. Such an answer is practice:
+  it fills no function slot and counts for no Can-Do.
+- The PIN lockouts and the daily AI allowance are mirrored to `DATA_DIR/.limits.json`, so a restart or a deploy no
+  longer resets them. The server logs one `server.start` line with its process id.
+- The visitor address comes from `X-Forwarded-For` only; the unused `X-Real-IP` fallback is gone. Sign-in log lines
+  show how many hops the header carried (`via`, `hops`).
+
 ### CI
 - The CI workflow runs with read-only repository permissions, pins its actions to commit SHAs and fails on
   high-severity `npm audit` findings in runtime dependencies. Dependabot waits a few days before proposing new

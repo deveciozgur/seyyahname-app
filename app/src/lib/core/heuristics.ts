@@ -359,6 +359,23 @@ const PENALTY = {
 };
 const ADVANCED = new Set(['B2', 'C1', 'C2']);
 
+/** The highest score an answer under the task's word target can get: one point under the 80% pass mark. */
+export const SHORT_ANSWER_CAP = 79;
+
+/**
+ * Length gate (offline and AI feedback alike): an answer under the task's word target is practice, not evidence. Its
+ * score stays under the pass mark, so it cannot fill a function slot or count for a Can-Do. Words are counted the way
+ * the writing counter shows them (split on spaces), so the learner sees the same number.
+ */
+export function applyLengthGate<T extends { score: number; summary?: string }>(result: T, { mode, text, task }: { mode: string; text: string; task?: any }): T {
+  const min = Number(task?.minWords) || 0;
+  const count = text.trim() ? text.trim().split(/\s+/).length : 0;
+  if (!min || count >= min) return result;
+  const verb = mode === 'speaking' ? 'said' : 'wrote';
+  const note = `You ${verb} ${count} of ${min}+ words. Reach the target and this task counts toward your level.`;
+  return { ...result, score: Math.min(result.score, SHORT_ANSWER_CAP), lengthNote: note, summary: [result.summary, note].filter(Boolean).join(' ') };
+}
+
 export function heuristicFeedback({ mode, text, level, task = {}, durationSec }: { mode: string; text: string; level: string; task?: any; durationSec?: number }) {
   // Speech-to-text output has no reliable capitals/punctuation, so skip mechanics for speaking.
   // The rule set only catches slips that keep the meaning clear, so every item is "local".
@@ -407,5 +424,5 @@ export function heuristicFeedback({ mode, text, level, task = {}, durationSec }:
   };
   result.strength = result.strengths[0];
   if (mode === 'speaking') result.speaking = speakingMetrics(text, durationSec);
-  return result;
+  return applyLengthGate(result, { mode, text, task });
 }
