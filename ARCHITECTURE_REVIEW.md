@@ -12,8 +12,9 @@ REL-1, LIM-1 (date check and size warning), MEM-1 (no extra copy), HEUR-1, RULE-
 PERF-1, DOC-1, RULE-2 (a length gate for writing and speaking, offline and AI), SCALE-1 (limits mirrored to
 `DATA_DIR/.limits.json`, `server.start` log line), TYPE-1 (`noImplicitAny` is on for the whole app: core, components, task bank and tests), OPS-1/2/3 (deployed from `seyyahname-app` on Node 22). Partly done:
 DEP-1, SEC-3 (the X-Real-IP fallback is removed and sign-in log lines show the X-Forwarded-For hop count; whether
-Hostinger's last hop is shared still has to be read from the live log), ARCH-2 (the chat is told it cannot save, and the
-browser sends the last 24 turns; a "save to vault" action is not built), TEST-1 (coverage, repeat and article tests).
+Hostinger's last hop is shared still has to be read from the live log), TEST-1 (coverage, repeat and article tests).
+ARCH-2 is done: the browser sends the last 24 turns, and a reply can offer words and patterns that the learner saves
+with a button (`chat-save.ts`); whether Gemini writes the block reliably still has to be seen in live use.
 ARCH-3 is done without a format change: the key form is derived from each row's Error and Correct cells
 (`pattern-key.ts`), not stored. Open: ARCH-1.
 

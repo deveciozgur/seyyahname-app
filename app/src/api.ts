@@ -10,6 +10,7 @@ import { CSRF_HEADER, CSRF_VALUE, type AuthStatus, type ChatMessage, type ChatRe
 import { ApiError, LOCKED_EVENT, RemoteFS, request } from '@/lib/remote-fs';
 import { verifyPin } from '@/lib/auth-client';
 import type { ActivityInput, FeedbackInput, VocabInput } from '@/lib/core/types';
+import type { ChatSave } from '@/lib/core/chat-save';
 
 export { LOCKED_EVENT };
 
@@ -96,6 +97,8 @@ export const api = {
   feedback: (payload: FeedbackInput) => read(() => generateFeedback(payload, aiReady ? askJson : null)),
   completeActivity: (payload: ActivityInput) => mutate(() => store.completeActivity(payload)),
   quickPlay: (payload: { correct: number; total: number; theme?: string | null }) => mutate(() => store.completeQuickPlay(payload)),
+  /** Words and polish patterns the learner chose to keep from a coach chat reply. */
+  saveFromChat: (save: ChatSave) => mutate(() => store.saveFromChat(save)),
   setMode: (mode: string) => mutate(() => store.setMode(mode)),
   loot: () => read(() => store.dailyLoot()),
 };

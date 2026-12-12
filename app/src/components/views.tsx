@@ -35,6 +35,6 @@ export function ArchiveView() {
 
 /** The chat as a page on smaller screens (wide screens show it in the right column instead). */
 export function CoachView() {
-  const { llm, wide } = useCoach();
-  return wide ? null : <CoachChat llm={llm} />;
+  const { llm, wide, onActivitySaved } = useCoach();
+  return wide ? null : <CoachChat llm={llm} onSaved={onActivitySaved} />;
 }

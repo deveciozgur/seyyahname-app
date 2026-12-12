@@ -1,12 +1,17 @@
 'use client';
 
-import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { PaperPlaneRight, Stop, Sparkle, ArrowCounterClockwise, ChatsCircle } from '@phosphor-icons/react';
-import { streamChat } from '@/api';
+import { createContext, memo, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { PaperPlaneRight, Stop, Sparkle, ArrowCounterClockwise, ChatsCircle, BookmarkSimple, CheckCircle } from '@phosphor-icons/react';
+import { api, streamChat } from '@/api';
 import type { ChatMessage } from '@/lib/api-contract';
 import { createMarkdown } from '@/lib/markdown';
 import { readStored, writeStored } from '@/lib/useActivity';
-import { Button, Panel } from './ui';
+import { splitReply, type ChatSave } from '@/lib/core/chat-save';
+import type { Profile } from '@/lib/core/types';
+import { Button, LevelBadge, Panel } from './ui';
+
+/** A message as this browser keeps it. `saved`: what the learner saved from the reply ("2 words"), once they did. */
+type StoredMessage = ChatMessage & { saved?: string };
 
 // Replies can quote the learner: raw HTML is shown as text (see createMarkdown).
 const marked = createMarkdown({ breaks: true });
@@ -19,10 +24,13 @@ function plainText(markdown: string) {
 const STARTERS =['Start today’s lesson at my level.', 'Give me a short speaking drill about my daily routine.', 'Check this sentence: "I am working in a office since 2020."', 'Teach me 3 travel phrases with IPA.'];
 
 /** The saved conversation (JSON in localStorage); anything unreadable starts a fresh chat. */
-function loadHistory() {
+function loadHistory(): StoredMessage[] {
   try {
     const list = JSON.parse(readStored('coach.chat', '[]'));
-    return Array.isArray(list) ? list.filter((m) => (m?.role === 'user' || m?.role === 'assistant') && typeof m.content === 'string') : [];
+    if (!Array.isArray(list)) return [];
+    return list
+      .filter((m) => (m?.role === 'user' || m?.role === 'assistant') && typeof m.content === 'string')
+      .map((m) => ({ role: m.role, content: m.content, ...(typeof m.saved === 'string' ? { saved: m.saved } : {}) }));
   } catch {
     return [];
   }
@@ -33,9 +41,11 @@ type ChatActions = {
   send: (text: string) => void;
   stop: () => void;
   clear: () => void;
+  /** Records on the reply at `index` what was saved from it, so the offer does not come back. */
+  markSaved: (index: number, note: string) => void;
 };
 type ChatState = ChatActions & {
-  messages: ChatMessage[];
+  messages: StoredMessage[];
   draft: string;
   busy: boolean;
   error: string | null;
@@ -51,7 +61,7 @@ const ChatActionsContext = createContext<ChatActions | null>(null);
  * every navigation (Studio, Curriculum, Vault, Archive), whichever view shows the chat.
  */
 export function ChatProvider({ children }: { children: React.ReactNode }) {
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [messages, setMessages] = useState<StoredMessage[]>([]);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -82,7 +92,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       const content = text.trim();
       if (!content || busyRef.current) return;
       busyRef.current = true;
-      const history: ChatMessage[] = [...messagesRef.current, { role: 'user', content }];
+      const history: StoredMessage[] = [...messagesRef.current, { role: 'user', content }];
       setMessages([...history, { role: 'assistant', content: '' }]);
       setDraft('');
       setError(null);
@@ -92,17 +102,17 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       let reply = '';
       try {
         // The server keeps the last 24 turns (chatContents); sending more only costs bandwidth.
-        await streamChat(history.slice(-24), {
+        await streamChat(history.slice(-24).map(({ role, content }) => ({ role, content })), {
           signal: abort.current.signal,
           onText: (t) => {
             reply += t;
             setMessages((ms) => [...ms.slice(0, -1), { role: 'assistant', content: ms.at(-1)!.content + t }]);
           },
         });
-        setAnnouncement(reply ? `Coach: ${plainText(reply)}` : '');
+        setAnnouncement(reply ? `Coach: ${plainText(splitReply(reply).text)}` : '');
       } catch (e) {
         // Errors are announced by their own role="alert" line.
-        setAnnouncement(e.name === 'AbortError' && reply ? `Reply stopped. Coach: ${plainText(reply)}` : '');
+        setAnnouncement(e.name === 'AbortError' && reply ? `Reply stopped. Coach: ${plainText(splitReply(reply, true).text)}` : '');
         if (e.name !== 'AbortError') setError(e.message);
         setMessages((ms) => (ms.at(-1)?.content ? ms : ms.slice(0, -1)));
       } finally {
@@ -114,7 +124,8 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     [],
   );
 
-  const actions = useMemo<ChatActions>(() => ({ setDraft, send, stop: () => abort.current?.abort(), clear: () => setMessages([]) }), [send]);
+  const markSaved = useCallback((index: number, note: string) => setMessages((ms) => ms.map((m, i) => (i === index ? { ...m, saved: note } : m))), []);
+  const actions = useMemo<ChatActions>(() => ({ setDraft, send, stop: () => abort.current?.abort(), clear: () => setMessages([]), markSaved }), [send, markSaved]);
   const value = useMemo<ChatState>(() => ({ ...actions, messages, draft, busy, error }), [actions, messages, draft, busy, error]);
   return (
     <ChatActionsContext.Provider value={actions}>
@@ -141,15 +152,86 @@ export function useChatActions(): ChatActions {
   return ctx;
 }
 
+const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+
+/**
+ * The words and polish patterns a reply offers to keep. Nothing is written until the learner presses Save;
+ * then they go to vocabulary.md and error_ledger.md like the ones from a Studio task.
+ */
+function SaveOffer({ save, saved, onSave }: { save: ChatSave; saved?: string; onSave: (save: ChatSave) => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const noteId = useId();
+  async function run() {
+    setBusy(true);
+    setError(null);
+    try {
+      await onSave(save);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section aria-label="Keep from this reply" className="mt-3 space-y-2.5 rounded-xl border border-line bg-sunk/50 px-3.5 py-3 text-[13px]">
+      <ul className="space-y-1.5">
+        {save.words.map((w) => (
+          <li key={w.word} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <span className="font-semibold text-ink">{w.word}</span>
+            {w.cefr && <LevelBadge level={w.cefr} />}
+            {w.meaning && <span className="text-ink-2">{w.meaning}</span>}
+          </li>
+        ))}
+        {save.patterns.map((p) => (
+          <li key={`${p.before}→${p.after}`} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <span className="text-ink-3 line-through">{p.before}</span>
+            <span aria-hidden>→</span>
+            <span className="font-medium text-ink">{p.after}</span>
+            <span className="text-[12px] text-ink-3">{p.category}</span>
+          </li>
+        ))}
+      </ul>
+      {saved ? (
+        <p role="status" className="flex items-center gap-1.5 font-medium text-emerald">
+          <CheckCircle size={16} weight="fill" aria-hidden /> {saved}
+        </p>
+      ) : (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <Button size="sm" variant="secondary" onClick={run} disabled={busy} aria-describedby={busy ? noteId : undefined}>
+            <BookmarkSimple size={14} aria-hidden /> {busy ? 'Saving…' : 'Save to vault'}
+          </Button>
+          <span className="text-[12px] text-ink-3">{[save.words.length ? count(save.words.length, 'word') : '', save.patterns.length ? count(save.patterns.length, 'polish pattern') : ''].filter(Boolean).join(' and ')}</span>
+          {busy && (
+            <span id={noteId} className="sr-only">
+              Saving to your vault.
+            </span>
+          )}
+        </div>
+      )}
+      {error && (
+        <p role="alert" className="text-brick">
+          Couldn't save: {error}
+        </p>
+      )}
+    </section>
+  );
+}
+
+type MessageProps = { index: number; role: ChatMessage['role']; content: string; docked: boolean; streaming: boolean; saved?: string; onSave: (index: number, save: ChatSave) => Promise<void> };
+
 /** One message. Memoised, so a streamed chunk re-parses only the reply it belongs to, not the whole history. */
-const Message = memo(function Message({ role, content, docked }: { role: ChatMessage['role']; content: string; docked: boolean }) {
-  const html = useMemo(() => (role === 'assistant' && content ? (marked.parse(content) as string) : ''), [role, content]);
+const Message = memo(function Message({ index, role, content, docked, streaming, saved, onSave }: MessageProps) {
+  // A reply may end with a save block (see chat-save.ts): it is offered below the text, never shown as text.
+  const reply = useMemo(() => (role === 'assistant' ? splitReply(content, streaming) : { text: '', save: null }), [role, content, streaming]);
+  const html = useMemo(() => (reply.text ? (marked.parse(reply.text) as string) : ''), [reply.text]);
   if (role === 'user') {
     return <div className={`ml-auto max-w-[85%] rounded-[12px] rounded-br-[4px] border border-line-strong bg-sunk px-3.5 py-2.5 whitespace-pre-wrap [overflow-wrap:anywhere] text-ink ${docked ? 'text-[14px]' : ''}`}>{content}</div>;
   }
   return (
     <div className={`prose-session max-w-[65ch] ${docked ? 'text-[14px]' : 'text-[15px]'}`}>
       {content ? <div dangerouslySetInnerHTML={{ __html: html }} /> : <span className="inline-block h-4 w-2 animate-pulse bg-ink-3" aria-label="The coach is typing" />}
+      {reply.save && <SaveOffer save={reply.save} saved={saved} onSave={(save) => onSave(index, save)} />}
     </div>
   );
 });
@@ -158,8 +240,18 @@ const Message = memo(function Message({ role, content, docked }: { role: ChatMes
  * The chat view. docked: the persistent right-hand column on wide screens (full height, its own scroll);
  * otherwise the full Coach page on smaller screens. Both read the same conversation from ChatProvider.
  */
-export default function CoachChat({ llm, docked = false }: { llm: boolean; docked?: boolean }) {
-  const { messages, draft, setDraft, busy, error, send, stop, clear } = useChat();
+export default function CoachChat({ llm, docked = false, onSaved }: { llm: boolean; docked?: boolean; onSaved?: (saved: { profile: Profile }) => void }) {
+  const { messages, draft, setDraft, busy, error, send, stop, clear, markSaved } = useChat();
+
+  const saveFromReply = useCallback(
+    async (index: number, save: ChatSave) => {
+      const r = await api.saveFromChat(save);
+      const parts = [r.added.length ? count(r.added.length, 'word') : '', r.logged.length ? count(r.logged.length, 'polish pattern') : ''].filter(Boolean);
+      markSaved(index, parts.length ? `Saved: ${parts.join(' and ')}` : 'Already in your vault');
+      onSaved?.({ profile: r.profile });
+    },
+    [markSaved, onSaved],
+  );
   const end = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLFormElement>(null);
@@ -215,7 +307,7 @@ export default function CoachChat({ llm, docked = false }: { llm: boolean; docke
           </div>
         </div>
       ) : (
-        messages.map((m, i) => <Message key={i} role={m.role} content={m.content} docked={docked} />)
+        messages.map((m, i) => <Message key={i} index={i} role={m.role} content={m.content} docked={docked} streaming={busy && i === messages.length - 1} saved={m.saved} onSave={saveFromReply} />)
       )}
       <div ref={end} />
     </div>

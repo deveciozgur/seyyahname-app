@@ -785,6 +785,27 @@ export const completeQuickPlay = ({ correct, total, theme }: { correct: number; 
     return { profile, motivation, files: ['profile.json', sessionFile] };
   });
 
+/**
+ * Saves what the learner chose to keep from a coach chat reply: new words to vocabulary.md, polish patterns to
+ * error_ledger.md, and one line in today's session log. No XP or streak: the chat is not a scored task.
+ */
+export const saveFromChat = ({ words = [], patterns = [] }: { words?: VocabInput[]; patterns?: ErrorInput[] }) =>
+  exclusive(async () => {
+    const { added, rows } = await appendVocabularyUnlocked(words);
+    const logged = await logErrorsUnlocked(patterns);
+    const profile = await readProfile();
+    if (!added.length && !logged.length) return { added, logged, profile, files: [] as string[] };
+    profile.srs_queue = srsQueue(rows);
+    recordMetrics(profile, added.length, (await readErrors()).active);
+    await writeAtomic(file('profile.json'), serialize(profile));
+    const parts = [
+      added.length ? `${added.length} word${added.length === 1 ? '' : 's'} (${added.map((r) => r.original).join(', ')})` : '',
+      logged.length ? `${logged.length} polish pattern${logged.length === 1 ? '' : 's'} (${logged.map((e) => `${e.before} → ${e.after}`).join('; ')})` : '',
+    ].filter(Boolean);
+    const sessionFile = await writeSessionUnlocked(`- ${clock()} Coach chat: saved ${parts.join(' and ')}`, profile);
+    return { added, logged, profile, files: [...(added.length ? ['vocabulary.md'] : []), ...(logged.length ? ['error_ledger.md'] : []), 'profile.json', sessionFile] };
+  });
+
 export const setMode = (mode: string) =>
   exclusive(async () => {
     if (!['normal', 'low'].includes(mode)) throw Object.assign(new Error('mode must be "normal" or "low"'), { status: 400 });

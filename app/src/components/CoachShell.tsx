@@ -404,7 +404,7 @@ function Frame({ children }: { children: React.ReactNode }) {
               {/* Persistent chat column (xl+): mounted once in the layout, it stays as the pages change. */}
               {wide && (
                 <div className="sticky top-0 h-dvh border-l border-line bg-panel">
-                  <CoachChat docked llm={llm} />
+                  <CoachChat docked llm={llm} onSaved={onActivitySaved} />
                 </div>
               )}
               <AnimatePresence>

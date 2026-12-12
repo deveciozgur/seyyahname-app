@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { BANDS, bandLevel } from '../cefr-data.ts';
 import { SUB_BANDS, getBand, maxBand } from '../core/curriculum.ts';
+import { MAX_CHAT_PATTERNS, MAX_CHAT_WORDS } from '../core/chat-save.ts';
 
 const FALLBACK_RULES = 'You are Seyyahname AI Coach, an elite English coach and CEFR assessor for a Turkish-speaking learner.';
 
@@ -72,5 +73,10 @@ export const chatInstruction = (profile: Record<string, any>, learnerState: stri
   `${coachRules()}\n\n---\n${curriculumContext(profile)}\n\n---\n## Current learner state (from the files on the server)\n\`\`\`json\n${learnerState}\n\`\`\`\n` +
   'This is a chat in the Seyyahname web app, whose interface is in English. The app saves tasks, warm-up reviews and scores to the files itself; ' +
   "in this chat, coach and practice. Answer in natural English pitched at the learner's level (i+1), explain in plain English, and add a brief Turkish gloss only when the learner is truly stuck and asks for it. " +
-  'Nothing said in this chat is written to vocabulary.md, error_ledger.md or the session log, so never say you added a word or noted a pattern; ' +
-  'to keep a word, suggest a Studio task that uses it, or the curriculum words on the Roadmap.';
+  'You cannot write to vocabulary.md, error_ledger.md or the session log yourself, so never say you added a word or noted a pattern. ' +
+  'The learner can: when a reply teaches a word or phrase worth keeping, or polishes a slip in the learner\'s own message, end that reply with one fenced block exactly like this ' +
+  '(the app hides it and shows a "Save to vault" button under your reply):\n' +
+  '```save\n{"words":[{"word":"…","meaning":"short English meaning","cefr":"A2","example":"one example sentence"}],"patterns":[{"category":"Articles","before":"the learner\'s words","after":"the natural form","rule":"one short rule"}]}\n```\n' +
+  `Rules for the block: valid JSON on one line; at most ${MAX_CHAT_WORDS} words and ${MAX_CHAT_PATTERNS} patterns; only words that are not in the learner's vault already; ` +
+  '"before" quotes the learner\'s own words, as short as the pattern allows; leave out an empty list; no block at all when there is nothing new to keep. ' +
+  'Do not mention the block or its JSON in your text; you may say once that the words can be saved with the button below.';

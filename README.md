@@ -9,7 +9,8 @@ The repository holds the web app (`app/`), the marketing page for seyyahname.com
 - **Four skill modules:** speaking (live dictation and voice playback), writing, reading and listening (speech synthesis), each with Transactional, Interactional and Evaluative tasks.
 - **CEFR curriculum:** 12 sub-bands (A1.1 to C2.2) with grammar targets, lexical domains, Can-Do statements and Turkish L1 interference alerts. The next sub-band opens once all four Can-Dos of the active one are mastered.
 - **Feedback:** strength first, then a natural recast, polish diffs, vocabulary upgrades and pronunciation tips. Uses Gemini when `GEMINI_API_KEY` is set, otherwise a built-in offline rule engine.
-- **Coach chat:** streaming conversation with the AI coach over Server-Sent Events.
+- **Coach chat:** streaming conversation with the AI coach over Server-Sent Events; words and polish patterns from a
+  reply can be saved to the vault with one button.
 - **Vocabulary Vault:** SM-2 flashcards and a daily warm-up of words that are due for review.
 - **Error ledger:** recurring patterns are tracked and resolve after correct use in three sessions in a row.
 - **Motivation:** XP, streaks, a confidence index, milestones, a low-effort mode after repeated struggles, and a daily summary.

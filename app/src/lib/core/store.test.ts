@@ -265,6 +265,28 @@ test('error ledger: the key form credits correct use in a new sentence and joins
   assert.match(md, /\| # \| Category \| Error \(before\) \| Correct \(after\) \| Rule \/ Note \| Count \| First Seen \| Last Seen \| Correct Streak \| Last Correct \|/, 'the ledger keeps its columns');
 });
 
+test('coach chat: saved words and patterns reach the vault, the ledger and the session log', async () => {
+  const before = await store.readProfile();
+  const r = await store.saveFromChat({
+    words: [{ word: 'itinerary', meaning: 'a plan of a journey', cefr: 'B1', example: 'Our itinerary includes Rome.' }, { word: 'get up' }],
+    patterns: [{ category: 'Prepositions', before: 'I arrived to Rome', after: 'I arrived in Rome', rule: 'arrive in a city' }],
+  });
+  assert.deepEqual(r.added.map((w) => w.original), ['itinerary'], 'a word already in the vault is not added twice');
+  assert.equal(r.added[0].stage, '1d');
+  assert.equal(r.added[0].ease, '2.50');
+  assert.equal(r.logged.length, 1);
+  assert.equal(r.profile.gamification.xp_total, before.gamification.xp_total, 'a chat save earns no XP');
+  assert.ok(r.profile.srs_queue.some((q) => q.word === 'itinerary'));
+  assert.ok((await store.readErrors()).active.some((e) => e.after === 'I arrived in Rome'));
+  const session = await fs.readFile(path.join(tmp, 'sessions', `${T()}.md`), 'utf8');
+  assert.match(session, /Coach chat: saved 1 word \(itinerary\) and 1 polish pattern \(I arrived to Rome → I arrived in Rome\)/);
+
+  // Saving the same reply again writes nothing.
+  const again = await store.saveFromChat({ words: [{ word: 'Itinerary' }], patterns: [] });
+  assert.deepEqual(again.added, []);
+  assert.deepEqual(again.files, []);
+});
+
 test('profile validation and safe session paths', async () => {
   const p = await store.readProfile();
   await assert.rejects(store.writeProfile({ ...p, target_cefr: 'Z9' }), /target_cefr must be/);

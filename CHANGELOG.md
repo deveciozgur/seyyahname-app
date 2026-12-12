@@ -4,6 +4,13 @@ Notable changes to Seyyahname. Newest first; dates are YYYY-MM-DD.
 
 ## 2026-12-12
 
+### Coach chat
+- "Save to vault" (ARCH-2): when a chat reply teaches a word or polishes a slip, the coach ends it with a hidden
+  `save` block and the chat shows the words and patterns under the reply with a Save button. Pressing it writes new
+  words to `vocabulary.md` (standard SM-2 values), patterns to `error_ledger.md` and one line to the session log;
+  nothing is written without the press, and a chat save earns no XP. The block is checked and trimmed in
+  `app/src/lib/core/chat-save.ts` (at most 6 words and 3 patterns a reply).
+
 ### Error ledger
 - Patterns resolve on their key form (ARCH-3): the changed words of a row plus one word of context ("she work" →
   "she works"), worked out from the row's own cells by `app/src/lib/core/pattern-key.ts`. Correct use in a sentence
