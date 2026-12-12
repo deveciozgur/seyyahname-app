@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noImplicitAny": true,
+    "incremental": false
+  },
+  "include": ["src/lib/core/**/*.ts"],
+  "exclude": ["node_modules", ".next", "release", "src/lib/core/**/*.test.ts", "src/lib/core/test-fs.ts"]
+}

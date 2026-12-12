@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { api } from '@/api';
+import type { ActivityInput } from '@/lib/core/types';
 
 /**
  * Saves a finished activity once and exposes the save receipt. A failed save keeps its payload, so `retry()` can
@@ -9,9 +10,9 @@ export function useActivity(onActivitySaved) {
   const [result, setResult] = useState<any>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [pending, setPending] = useState<any>(null);
+  const [pending, setPending] = useState<ActivityInput | null>(null);
 
-  async function save(payload) {
+  async function save(payload: ActivityInput) {
     setPending(payload);
     setSaving(true);
     setError(null);

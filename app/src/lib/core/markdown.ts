@@ -4,7 +4,9 @@
 // of the document.
 
 
-export function splitRow(line) {
+export type MdTable = { heading: string | null; headers: string[]; rows: string[][]; start: number; end: number };
+
+export function splitRow(line: string): string[] {
   let s = line.trim();
   if (s.startsWith('|')) s = s.slice(1);
   if (s.endsWith('|') && !s.endsWith('\\|')) s = s.slice(0, -1);
@@ -25,23 +27,23 @@ export function splitRow(line) {
   return cells;
 }
 
-export function escapeCell(value) {
+export function escapeCell(value: unknown): string {
   return String(value ?? '')
     .replace(/\r?\n/g, ' ')
     .replace(/\|/g, '\\|')
     .trim();
 }
 
-export function renderRow(cells) {
+export function renderRow(cells: unknown[]): string {
   return `| ${cells.map(escapeCell).join(' | ')} |`;
 }
 
-const isSeparator = (line) => /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/.test(line);
+const isSeparator = (line: string) => /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/.test(line);
 
 /** Returns every table in the document with the heading it sits under. */
-export function parseTables(md) {
+export function parseTables(md: string): MdTable[] {
   const lines = md.split('\n');
-  const tables: { heading: string | null; headers: string[]; rows: string[][]; start: number; end: number }[] = [];
+  const tables: MdTable[] = [];
   let heading: string | null = null;
   let i = 0;
   while (i < lines.length) {
@@ -69,12 +71,12 @@ export function parseTables(md) {
   return tables;
 }
 
-export function findTable(md, heading) {
+export function findTable(md: string, heading: string): MdTable | null {
   return parseTables(md).find((t) => t.heading === heading) ?? null;
 }
 
 /** Replaces the body rows of the table under `heading`, keeping its header row. */
-export function replaceTableRows(md, heading, rows) {
+export function replaceTableRows(md: string, heading: string, rows: unknown[][]): string {
   const table = findTable(md, heading);
   if (!table) throw new Error(`Table under heading "${heading}" not found`);
   const lines = md.split('\n');
@@ -85,7 +87,7 @@ export function replaceTableRows(md, heading, rows) {
 }
 
 /** Bullet items ("- foo") directly under a heading, up to the next heading. */
-export function parseBulletList(md, heading) {
+export function parseBulletList(md: string, heading: string): string[] {
   const lines = md.split('\n');
   const idx = lines.findIndex((l) => /^#{1,6}\s+/.test(l) && l.replace(/^#{1,6}\s+/, '').trim().startsWith(heading));
   if (idx === -1) return [];

@@ -5,6 +5,7 @@
 
 import { LEVELS } from '../cefr-data.ts';
 import { cap } from './util.ts';
+import type { Profile } from './types.ts';
 
 export const SHIELD_AFTER = 2; // consecutive struggles before hints and lighter formats kick in
 
@@ -12,12 +13,12 @@ export const SHIELD_AFTER = 2; // consecutive struggles before hints and lighter
  * Whether the Frustration Shield is on (CLAUDE.md 1): after SHIELD_AFTER struggles in a row, or while Low-Effort
  * Mode is on for any reason (fatigue included). The modules then open hints and choices and shorten targets.
  */
-export const shieldOn = (profile) => (profile?.gamification?.struggle_streak ?? 0) >= SHIELD_AFTER || profile?.gamification?.mode === 'low';
+export const shieldOn = (profile: { gamification?: Partial<Profile['gamification']> } | null | undefined) => (profile?.gamification?.struggle_streak ?? 0) >= SHIELD_AFTER || profile?.gamification?.mode === 'low';
 export const STRUGGLE_BELOW = 60; // a score under this counts as a struggle
 
 const CONNECTORS = /\b(because|so|but|however|although|then|also|and then|after that|first|finally)\b/i;
 
-export const MILESTONES = {
+export const MILESTONES: Record<string, string> = {
   first_steps: 'First steps: your first practice',
   first_review: 'Memory spark: first spaced review',
   streak_3: 'Three-day streak',
@@ -38,17 +39,17 @@ export const MILESTONES = {
   quick_play: 'Low-effort win: first quick play',
 };
 
-const clamp = (n, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, Math.round(n)));
+const clamp = (n: number, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, Math.round(n)));
 export type Win = { kind: string; label: string; points: number };
 
-const sum = (wins) => wins.reduce((n, w) => n + w.points, 0);
+const sum = (wins: Win[]) => wins.reduce((n, w) => n + w.points, 0);
 
-function award(profile, wins) {
+function award(profile: Profile, wins: Win[]) {
   profile.gamification.xp_total += sum(wins);
   return wins;
 }
 
-function unlock(profile, id, date, wins, title = MILESTONES[id]) {
+function unlock(profile: Profile, id: string, date: string, wins: Win[], title = MILESTONES[id]) {
   const g = profile.gamification;
   if (g.unlocked_milestones.some((x) => x.id === id)) return;
   g.unlocked_milestones.push({ id, title, date });
@@ -56,7 +57,7 @@ function unlock(profile, id, date, wins, title = MILESTONES[id]) {
 }
 
 /** Daily streak: consecutive days with any practice. Adds two wins on the first practice of a day. */
-function touchStreak(profile, date, yesterday, wins) {
+function touchStreak(profile: Profile, date: string, yesterday: string, wins: Win[]) {
   const g = profile.gamification;
   if (g.last_active_date === date) return false;
   g.streak_days = g.last_active_date === yesterday ? g.streak_days + 1 : 1;
@@ -68,18 +69,48 @@ function touchStreak(profile, date, yesterday, wins) {
     [3, 'streak_3'],
     [7, 'streak_7'],
     [30, 'streak_30'],
-  ])
+  ] as [number, string][])
     if (g.streak_days >= n) unlock(profile, id, date, wins);
   return true;
 }
 
-const wordCount = (t) => (String(t ?? '').trim() ? String(t).trim().split(/\s+/).length : 0);
+const wordCount = (t: unknown) => (String(t ?? '').trim() ? String(t).trim().split(/\s+/).length : 0);
 
 /**
  * Called after an activity is applied (history entry already pushed).
  * Returns { wins, points, shield, lowEffort }.
  */
-export function onActivity(profile, ctx) {
+type Change = { skill: string; from: string; to: string };
+
+/** What store.completeActivity knows about the finished task when it asks for the rewards. */
+export interface ActivityContext {
+  date: string;
+  yesterday: string;
+  skill: string;
+  level: string;
+  /** The skill's level before this task. */
+  current: string;
+  band: string;
+  score: number;
+  title: string;
+  slotFilled: boolean;
+  fnLabel: string;
+  canDo: string | null;
+  curriculumLevelUp?: { from: string; to: string } | null;
+  bandChange: Change | null;
+  levelChange: Change | null;
+  addedWords: number;
+  credited: { after: string }[];
+  resolved: { after: string }[];
+  response?: string;
+  /** The task's word target, for the fatigue check. */
+  minWords?: number;
+  vocabSize: number;
+  /** The same task was already done today. */
+  repeat?: boolean;
+}
+
+export function onActivity(profile: Profile, ctx: ActivityContext) {
   const g = profile.gamification;
   const { date, yesterday, skill, level, current, score, title, slotFilled, fnLabel, canDo, curriculumLevelUp, bandChange, levelChange, addedWords, credited, resolved, response, minWords, vocabSize, repeat } = ctx;
   const wins: Win[] = [];
@@ -114,7 +145,7 @@ export function onActivity(profile, ctx) {
     [10, 'words_10'],
     [25, 'words_25'],
     [50, 'words_50'],
-  ])
+  ] as [number, string][])
     if (vocabSize >= n) unlock(profile, id, date, wins);
 
   // confidence index: drifts toward recent scores, with a small bonus for effort and for stretching
@@ -130,7 +161,7 @@ export function onActivity(profile, ctx) {
   if (shield) lowReason = `${g.struggle_streak} tough rounds in a row`;
   const words = wordCount(response);
   if (response && !lowReason) {
-    const prev = acts.filter((h) => typeof h.words === 'number').slice(-4, -1).map((h) => h.words);
+    const prev = acts.filter((h) => typeof h.words === 'number').slice(-4, -1).map((h) => h.words as number);
     const avg = prev.length >= 2 ? prev.reduce((a, b) => a + b, 0) / prev.length : 0;
     if ((avg && words < avg * 0.5) || (minWords && words < minWords * 0.4)) lowReason = 'your answers are getting shorter';
   }
@@ -147,7 +178,7 @@ export function onActivity(profile, ctx) {
 }
 
 /** SM-2 review: recall is rewarded, a lapse still earns a little for the effort. */
-export function onReview(profile, { date, yesterday, grade, word, stage }) {
+export function onReview(profile: Profile, { date, yesterday, grade, word, stage }: { date: string; yesterday: string; grade: string; word: string; stage: string }) {
   const wins: Win[] = [];
   touchStreak(profile, date, yesterday, wins);
   const recalled = grade !== 'again';
@@ -161,7 +192,7 @@ export function onReview(profile, { date, yesterday, grade, word, stage }) {
 /** Quick play rounds a day that move the confidence index; later rounds still earn XP. */
 export const QUICK_PLAY_CONFIDENCE_ROUNDS = 3;
 
-export function onQuickPlay(profile, { date, yesterday, correct, total, roundsToday = 0 }) {
+export function onQuickPlay(profile: Profile, { date, yesterday, correct, total, roundsToday = 0 }: { date: string; yesterday: string; correct: number; total: number; roundsToday?: number }) {
   const wins: Win[] = [];
   touchStreak(profile, date, yesterday, wins);
   wins.push({ kind: 'quickplay', label: `Quick play: ${correct}/${total}`, points: 3 + 2 * correct });

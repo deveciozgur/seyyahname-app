@@ -3,19 +3,21 @@
 
 
 import { BANDS, LEVELS, SKILLS, bandLevel, firstBand } from '../cefr-data.ts';
+import type { BandProgress, Profile } from './types.ts';
 
-export function overallBand(skillBands) {
+export function overallBand(skillBands: Record<string, string>): string {
   const idx = SKILLS.map((s) => BANDS.indexOf(skillBands[s]));
   return BANDS[Math.floor(idx.reduce((a, b) => a + b, 0) / idx.length)];
 }
 
-export function normalizeProfile(raw) {
-  const p = { ...raw };
+/** `raw` is parsed JSON of any age or a hand edit, so it is read as untyped data and comes out as a Profile. */
+export function normalizeProfile(raw: any): Profile {
+  const p: any = { ...raw };
   const u = p.user ?? {};
   const old = p.motivation ?? {};
 
-  const skills = {};
-  const skill_bands = {};
+  const skills: Record<string, string> = {};
+  const skill_bands: Record<string, string> = {};
   for (const s of SKILLS) {
     const lvl = LEVELS.includes(p.skills?.[s]) ? p.skills[s] : LEVELS.includes(u.skills?.[s]) ? u.skills[s] : 'A1';
     const band = p.skill_bands?.[s];
@@ -30,10 +32,10 @@ export function normalizeProfile(raw) {
   const sub_band = curBand && BANDS.indexOf(curBand) > BANDS.indexOf(skillsBand) ? curBand : skillsBand;
 
   // Lists and objects from a hand edit may have the wrong shape; the app pushes to and searches these.
-  const list = (v, fallback = []) => (Array.isArray(v) ? v : fallback);
-  const obj = (v, fallback = {}) => (v && typeof v === 'object' && !Array.isArray(v) ? v : fallback);
+  const list = (v: unknown, fallback: any[] = []): any[] => (Array.isArray(v) ? v : fallback);
+  const obj = (v: unknown, fallback: Record<string, any> = {}): Record<string, any> => (v && typeof v === 'object' && !Array.isArray(v) ? v : fallback);
   p.history = list(p.history);
-  const hadPractice = p.history.some((h) => h.event === 'activity' || h.event === 'review');
+  const hadPractice = p.history.some((h: any) => h.event === 'activity' || h.event === 'review');
   const g = { ...(p.gamification ?? {}) };
   g.streak_days ??= old.daily_streak ?? 0;
   g.xp_total ??= old.total_points ?? 0;
@@ -47,7 +49,7 @@ export function normalizeProfile(raw) {
 
   // progress[skill][band] = { transactional, interactional, evaluative, passed[] }.
   // Earlier layouts keyed progress by level; their task ids are kept as passed history.
-  const progress = {};
+  const progress: Record<string, Record<string, BandProgress>> = {};
   for (const [skill, byKey] of Object.entries(obj(p.progress))) {
     progress[skill] = {};
     for (const [key, raw] of Object.entries(obj(byKey))) {
@@ -57,7 +59,7 @@ export function normalizeProfile(raw) {
     }
   }
 
-  const out = {
+  const out: Profile = {
     overall_cefr: bandLevel(sub_band),
     sub_band,
     target_cefr: LEVELS.includes(p.target_cefr) ? p.target_cefr : LEVELS.includes(u.target_level) ? u.target_level : 'C2',
@@ -80,7 +82,7 @@ export function normalizeProfile(raw) {
 }
 
 /** Validates the fields that are present (input from the API may be partial). */
-export function validateProfile(p) {
+export function validateProfile(p: any): string[] {
   const errors: string[] = [];
   for (const s of SKILLS) {
     if (p?.skills && !LEVELS.includes(p.skills[s])) errors.push(`skills.${s} must be one of ${LEVELS.join(', ')}`);

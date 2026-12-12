@@ -11,6 +11,7 @@
 
 import CURRICULUM from '../../data/curriculum.json' with { type: 'json' };
 import { BANDS, LEVELS, bandLevel, nextBand } from '../cefr-data.ts';
+import type { Profile } from './types.ts';
 
 export type CanDo = { id: string; skill: string; function: string; text: string };
 export type GrammarTarget = { id: string; title: string; explanation: string; example: string };
@@ -45,22 +46,22 @@ export const maxBand = (a: string, b: string) => (BANDS.indexOf(b) > BANDS.index
 export type CurriculumState = { band: string; evidence: Record<string, { count: number; tasks: string[]; dates: string[] }>; level_ups: { from: string; to: string; date: string }[] };
 
 /** Reads (and repairs) profile.curriculum; the active band never trails the overall sub-band. */
-export function curriculumState(profile): CurriculumState {
-  const c = profile.curriculum && typeof profile.curriculum === 'object' ? profile.curriculum : {};
-  const band = BANDS.includes(c.band) ? maxBand(c.band, profile.sub_band) : profile.sub_band;
+export function curriculumState(profile: Pick<Profile, 'curriculum' | 'sub_band'>): CurriculumState {
+  const c: Partial<CurriculumState> = profile.curriculum && typeof profile.curriculum === 'object' ? profile.curriculum : {};
+  const band = c.band && BANDS.includes(c.band) ? maxBand(c.band, profile.sub_band) : profile.sub_band;
   profile.curriculum = { band, evidence: c.evidence && typeof c.evidence === 'object' ? c.evidence : {}, level_ups: Array.isArray(c.level_ups) ? c.level_ups : [] };
   return profile.curriculum;
 }
 
-export const isMastered = (profile, id: string) => (profile.can_do_mastered ?? []).some((c) => c.id === id);
+export const isMastered = (profile: Pick<Profile, 'can_do_mastered'>, id: string) => (profile.can_do_mastered ?? []).some((c) => c.id === id);
 
 /** Status of every Can-Do in a band: mastered, in progress (with evidence count) or not started. */
-export function bandStatus(profile, bandId: string) {
-  const state = profile.curriculum ?? { evidence: {} };
+export function bandStatus(profile: Pick<Profile, 'curriculum' | 'can_do_mastered'>, bandId: string) {
+  const evidence: CurriculumState['evidence'] = profile.curriculum?.evidence ?? {};
   const band = getBand(bandId);
   return (band?.can_do_statements ?? []).map((c) => {
     const mastered = isMastered(profile, c.id);
-    const count = Math.min(RULES.mastery_evidence, state.evidence?.[c.id]?.count ?? 0);
+    const count = Math.min(RULES.mastery_evidence, evidence[c.id]?.count ?? 0);
     return { ...c, mastered, count: mastered ? RULES.mastery_evidence : count, status: mastered ? 'mastered' : count > 0 ? 'in_progress' : 'not_started' };
   });
 }
@@ -82,7 +83,7 @@ export type Evidence = {
  * Records one finished activity as Can-Do evidence for the active band.
  * Returns what changed: credited Can-Dos (with counts), newly mastered ones and a level-up, if any.
  */
-export function applyEvidence(profile, ev: Evidence) {
+export function applyEvidence(profile: Profile, ev: Evidence) {
   const state = curriculumState(profile);
   const band = getBand(state.band);
   const result = { band: state.band, credited: [] as { id: string; text: string; count: number }[], mastered: [] as CanDo[], levelUp: null as null | { from: string; to: string } };

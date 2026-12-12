@@ -10,11 +10,12 @@ the host. The previous audit (`PROJECT_HEALTH_AUDIT.md`) is fully closed; this l
 since (see `CHANGELOG.md`, 2026-12-12): PROD-1 (B1-C2 tasks plus a coverage test), DATA-1..4, OPS-4, OPS-5, OBS-1,
 REL-1, LIM-1 (date check and size warning), MEM-1 (no extra copy), HEUR-1, RULE-3, RULE-6, RULE-7, DAY-1, UX-1, A11Y-1,
 PERF-1, DOC-1, RULE-2 (a length gate for writing and speaking, offline and AI), SCALE-1 (limits mirrored to
-`DATA_DIR/.limits.json`, `server.start` log line), OPS-1/2/3 (deployed from `seyyahname-app` on Node 22). Partly done:
+`DATA_DIR/.limits.json`, `server.start` log line), TYPE-1 (core typed under `noImplicitAny`; components and the core
+tests still compile without it), OPS-1/2/3 (deployed from `seyyahname-app` on Node 22). Partly done:
 DEP-1, SEC-3 (the X-Real-IP fallback is removed and sign-in log lines show the X-Forwarded-For hop count; whether
 Hostinger's last hop is shared still has to be read from the live log), ARCH-2 (the chat is told it cannot save, and the
 browser sends the last 24 turns; a "save to vault" action is not built), TEST-1 (coverage, repeat and article tests).
-Open: TYPE-1, ARCH-1 and ARCH-3.
+Open: ARCH-1 and ARCH-3.
 
 ## Snapshot
 
@@ -25,7 +26,7 @@ Open: TYPE-1, ARCH-1 and ARCH-3.
 | Shape | Single learner, single process. Coaching logic runs in the browser; the server is a guarded file store |
 | Dependencies | `npm audit`: 0 vulnerabilities. Six patch updates pending (Dependabot will raise them) |
 | Client JS | 1.7 MB of chunks in total (uncompressed); the task bank and core store load on every page, including the lock screen |
-| Type safety | `strictNullChecks` on; `strict`/`noImplicitAny` off; 55 `any` in non-test code |
+| Type safety | `strictNullChecks` on; `noImplicitAny` on for `src/lib/core` (off elsewhere); 28 explicit `any` in non-test code |
 | Tests | Core logic and server routes are covered; no component tests, no end-to-end tests |
 
 ## P0: do now

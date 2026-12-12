@@ -8,6 +8,7 @@ import { useActivity } from '@/lib/useActivity';
 import FeedbackCard, { feedbackToActivity } from './FeedbackCard';
 import Waveform from './Waveform';
 import { Button, Panel, SaveReceipt, TaskPicker, TaskTitle, Hint } from './ui';
+import type { Feedback } from '@/lib/core/types';
 
 const Recognition = typeof window !== 'undefined' ? ((window as any).SpeechRecognition ?? (window as any).webkitSpeechRecognition) : null;
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -174,7 +175,7 @@ export default function SpeakingModule({ level, tasks, onActivitySaved, passedId
   const task = tasks[index];
   const [lang, setLang] = useState('en-GB');
   const r = useRecorder({ lang });
-  const [feedback, setFeedback] = useState(null);
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [submitted, setSubmitted] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);

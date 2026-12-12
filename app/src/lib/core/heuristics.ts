@@ -5,6 +5,10 @@
 
 import { LEVELS } from './store.ts';
 import { CAPITALIZATION, isCapitalization } from './spelling.ts';
+import type { Feedback, FeedbackInput, FeedbackTask, GrammarItem, PronunciationItem, VocabUpgrade } from './types.ts';
+
+/** A polish point as the rules find it, before severity and IPA are added. */
+type GrammarFinding = Pick<GrammarItem, 'before' | 'after' | 'rule' | 'category'> & { context?: string };
 
 // [pattern, replacement (string or fn), category, rule]
 const GRAMMAR_RULES: [RegExp, string | ((...m: string[]) => string), string, string][] = [
@@ -39,22 +43,22 @@ const GRAMMAR_RULES: [RegExp, string | ((...m: string[]) => string), string, str
   [/(?<=^|[\s.!?,"(])i(?=\s|'m|'ve|'ll|'d|,|\.|!|\?|$)/g, 'I', CAPITALIZATION, 'The pronoun "I" is always a capital letter.'],
 ];
 
-const IRREGULAR_BASE = { went: 'go', goes: 'go', did: 'do', does: 'do', had: 'have', has: 'have', saw: 'see', came: 'come', ate: 'eat', made: 'make', took: 'take' };
-function baseForm(v) {
+const IRREGULAR_BASE: Record<string, string> = { went: 'go', goes: 'go', did: 'do', does: 'do', had: 'have', has: 'have', saw: 'see', came: 'come', ate: 'eat', made: 'make', took: 'take' };
+function baseForm(v: string) {
   const l = v.toLowerCase();
   if (IRREGULAR_BASE[l]) return IRREGULAR_BASE[l];
   if (/(ch|sh|ss|x)es$/.test(l)) return l.slice(0, -2);
   if (l.endsWith('s')) return l.slice(0, -1);
   return l;
 }
-function thirdPerson(v) {
+function thirdPerson(v: string) {
   const l = v.toLowerCase();
   if (l === 'have') return 'has';
   if (l === 'go' || l === 'do') return `${l}es`;
   if (/(ch|sh|ss|x)$/.test(l)) return `${l}es`;
   return `${l}s`;
 }
-const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
 
 // Upgrade one level above the learner, never far above it (i+1).
 const UPGRADES = {
@@ -92,7 +96,7 @@ const FORMAL = ['dear', 'sincerely', 'regards', 'furthermore', 'therefore', 'con
 const FILLERS = ['um', 'uh', 'er', 'erm', 'hmm', 'like', 'you know', 'i mean', 'actually', 'basically', 'so yeah', 'kind of', 'sort of'];
 
 // Words Turkish speakers frequently mispronounce because of spelling.
-const IPA_TIPS = {
+const IPA_TIPS: Record<string, string[]> = {
   the: ['/ðə/', 'Tongue between the teeth for "th", not /d/ or /z/.'],
   think: ['/θɪŋk/', '"th" is voiceless /θ/: air through the teeth, not /t/ or /s/.'],
   three: ['/θriː/', 'Voiceless /θ/, not "tree".'],
@@ -130,11 +134,11 @@ const IPA_TIPS = {
 };
 
 const words = (t: string): string[] => t.toLowerCase().match(/[a-z']+/g) ?? [];
-const sentences = (t) => t.split(/(?<=[.!?])\s+|\n+/).map((s) => s.trim()).filter(Boolean);
-const countPhrase = (text, phrase) => (text.toLowerCase().match(new RegExp(`\\b${phrase.replace(/ /g, '\\s+')}\\b`, 'g')) ?? []).length;
+const sentences = (t: string): string[] => t.split(/(?<=[.!?])\s+|\n+/).map((s) => s.trim()).filter(Boolean);
+const countPhrase = (text: string, phrase: string) => (text.toLowerCase().match(new RegExp(`\\b${phrase.replace(/ /g, '\\s+')}\\b`, 'g')) ?? []).length;
 
 // British IPA for upgrade words and common corrected forms, so feedback can show a phonetic badge.
-const WORD_IPA = {
+const WORD_IPA: Record<string, string> = {
   great: 'ɡreɪt', excellent: 'ˈeksələnt', outstanding: 'aʊtˈstændɪŋ', terrible: 'ˈterəbl', awful: 'ˈɔːfl', dire: 'ˈdaɪə',
   large: 'lɑːdʒ', huge: 'hjuːdʒ', substantial: 'səbˈstænʃl', little: 'ˈlɪtl', tiny: 'ˈtaɪni', modest: 'ˈmɒdɪst',
   lovely: 'ˈlʌvli', pleasant: 'ˈpleznt', delightful: 'dɪˈlaɪtfl', glad: 'ɡlæd', delighted: 'dɪˈlaɪtɪd', thrilled: 'θrɪld',
@@ -152,7 +156,7 @@ const WORD_IPA = {
 const IPA_SKIP = new Set(['a', 'an', 'i', 'in', 'on', 'at', 'to', 'the', 'my', 'he', 'she', 'it', 'is', 'am', 'are', 'and', 'of', 'with']);
 
 /** First meaningful word in a fragment that has a known pronunciation. */
-export function ipaFor(fragment) {
+export function ipaFor(fragment: string) {
   for (const w of words(fragment)) {
     if (IPA_SKIP.has(w)) continue;
     const ipa = WORD_IPA[w] ?? IPA_TIPS[w]?.[0]?.replace(/^\/|\/$/g, '');
@@ -162,8 +166,8 @@ export function ipaFor(fragment) {
 }
 
 /** Words from the learner's own text that Turkish speakers often mispronounce. */
-export function pronunciationWatch(text, limit = 6) {
-  const out: { word: string; ipa: string; tip: string }[] = [];
+export function pronunciationWatch(text: string, limit = 6): PronunciationItem[] {
+  const out: PronunciationItem[] = [];
   for (const w of new Set(words(text))) {
     if (IPA_TIPS[w]) out.push({ word: w, ipa: IPA_TIPS[w][0], tip: IPA_TIPS[w][1] });
     if (out.length >= limit) break;
@@ -171,8 +175,8 @@ export function pronunciationWatch(text, limit = 6) {
   return out;
 }
 
-export function analyzeGrammar(text) {
-  const issues: { before: string; after: string; rule: string; category: string; context: string }[] = [];
+export function analyzeGrammar(text: string): GrammarFinding[] {
+  const issues: GrammarFinding[] = [];
   const seen = new Set();
   for (const [re, repl, category, rule] of GRAMMAR_RULES) {
     re.lastIndex = 0;
@@ -201,16 +205,16 @@ export function analyzeGrammar(text) {
   return issues;
 }
 
-function snippet(text, index, len) {
+function snippet(text: string, index: number, len: number) {
   const start = Math.max(0, text.lastIndexOf(' ', Math.max(0, index - 25)));
   const end = Math.min(text.length, index + len + 25);
   return (start > 0 ? '…' : '') + text.slice(start, end).trim() + (end < text.length ? '…' : '');
 }
 
-export function suggestUpgrades(text, learnerLevel) {
+export function suggestUpgrades(text: string, learnerLevel: string): VocabUpgrade[] {
   const li = LEVELS.indexOf(learnerLevel);
   const lower = text.toLowerCase();
-  const out: { original: string; upgrade: string; level: string; example: string; stretch: string; ipa: string }[] = [];
+  const out: VocabUpgrade[] = [];
   for (const [word, options] of Object.entries(UPGRADES)) {
     if (!new RegExp(`\\b${word.replace(/ /g, '\\s+')}\\b`).test(lower)) continue;
     // pick the first option above the learner's level, but at most two levels up (i+1/i+2)
@@ -223,7 +227,7 @@ export function suggestUpgrades(text, learnerLevel) {
   return out;
 }
 
-export function analyzeTone(text, task: any = {}) {
+export function analyzeTone(text: string, task: FeedbackTask = {}) {
   const lower = text.toLowerCase();
   const ws = words(text);
   const ss = sentences(text);
@@ -252,7 +256,7 @@ export function analyzeTone(text, task: any = {}) {
   };
 }
 
-export function estimateLevel(text) {
+export function estimateLevel(text: string): string {
   const ws = words(text);
   const ss = sentences(text);
   if (ws.length < 5) return 'A1';
@@ -274,7 +278,7 @@ export function estimateLevel(text) {
   return LEVELS[Math.min(4, Math.floor(points / 1.6))];
 }
 
-export function speakingMetrics(text, durationSec) {
+export function speakingMetrics(text: string, durationSec?: number | null) {
   const ws = words(text);
   const lower = text.toLowerCase();
   const fillers: Record<string, number> = {};
@@ -289,7 +293,7 @@ export function speakingMetrics(text, durationSec) {
     wordCount: ws.length,
     durationSec: durationSec || null,
     // under ~10 s the rate is noise (or the transcript was typed), so don't report it
-    wpm: durationSec >= 10 ? Math.round((ws.length / durationSec) * 60) : null,
+    wpm: durationSec && durationSec >= 10 ? Math.round((ws.length / durationSec) * 60) : null,
     fillers,
     fillerTotal: Object.values(fillers).reduce((a, b) => a + b, 0),
     sentenceVariety: ss.length ? Math.round((openers.size / ss.length) * 100) : 0,
@@ -303,16 +307,16 @@ const PRAISE_CONNECTORS = ['because', 'however', 'although', 'so', 'but', 'then'
 const S_VERBS = 'works|lives|likes|goes|has|does|wants|plays|watches|needs|makes|comes|eats|drinks|reads|writes|speaks|says|knows|thinks|gets|takes|teaches|cooks|loves|studies|travels|uses';
 const PAST = /\b(went|was|were|had|did|saw|made|took|came|ate|bought|found|got|met|felt|thought|told|played|watched|visited|worked|lived|liked|started|finished|walked|talked|stayed|moved|tried|studied)\b/i;
 
-function sentenceWith(text, re) {
+function sentenceWith(text: string, re: RegExp) {
   return sentences(text).find((s) => re.test(s)) ?? null;
 }
-const quote = (s) => {
+const quote = (s: string) => {
   const t = s.replace(/[.!?]+$/, '');
   return t.length > 90 ? `${t.slice(0, 87).trimEnd()}…` : t;
 };
 
 /** Up to three concrete, true strengths found in the learner text. The first is the headline. */
-export function findStrengths(text, grammar, task: any = {}) {
+export function findStrengths(text: string, grammar: { category: string }[], task: FeedbackTask = {}): string[] {
   const out: string[] = [];
   const cats = new Set(grammar.map((g) => g.category));
   const lower = text.toLowerCase();
@@ -335,10 +339,10 @@ export function findStrengths(text, grammar, task: any = {}) {
   return out.slice(0, 3);
 }
 
-const escapeRe = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const escapeRe = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Corrective recast: the learner's own text with every polish point applied, nothing else changed. */
-export function recastText(text, grammar) {
+export function recastText(text: string, grammar: Pick<GrammarItem, 'before' | 'after' | 'category'>[]): string {
   let out = text;
   for (const g of grammar) {
     if (!g.before?.trim() || g.before === g.after) continue;
@@ -349,7 +353,7 @@ export function recastText(text, grammar) {
 }
 
 // ACTFL-style tolerance: how much a polish point costs, by learner level and severity.
-const PENALTY = {
+const PENALTY: Record<string, Record<string, number>> = {
   A1: { mechanics: 1, local: 3, global: 10 },
   A2: { mechanics: 1, local: 3, global: 10 },
   B1: { mechanics: 3, local: 6, global: 10 },
@@ -367,7 +371,7 @@ export const SHORT_ANSWER_CAP = 79;
  * score stays under the pass mark, so it cannot fill a function slot or count for a Can-Do. Words are counted the way
  * the writing counter shows them (split on spaces), so the learner sees the same number.
  */
-export function applyLengthGate<T extends { score: number; summary?: string }>(result: T, { mode, text, task }: { mode: string; text: string; task?: any }): T {
+export function applyLengthGate<T extends { score: number; summary?: string }>(result: T, { mode, text, task }: { mode: string; text: string; task?: FeedbackTask }): T {
   const min = Number(task?.minWords) || 0;
   const count = text.trim() ? text.trim().split(/\s+/).length : 0;
   if (!min || count >= min) return result;
@@ -376,7 +380,7 @@ export function applyLengthGate<T extends { score: number; summary?: string }>(r
   return { ...result, score: Math.min(result.score, SHORT_ANSWER_CAP), lengthNote: note, summary: [result.summary, note].filter(Boolean).join(' ') };
 }
 
-export function heuristicFeedback({ mode, text, level, task = {}, durationSec }: { mode: string; text: string; level: string; task?: any; durationSec?: number }) {
+export function heuristicFeedback({ mode, text, level, task = {}, durationSec }: FeedbackInput): Feedback {
   // Speech-to-text output has no reliable capitals/punctuation, so skip mechanics for speaking.
   // The rule set only catches slips that keep the meaning clear, so every item is "local".
   const grammar = analyzeGrammar(text)
@@ -405,7 +409,8 @@ export function heuristicFeedback({ mode, text, level, task = {}, durationSec }:
   }
   score = Math.max(10, Math.min(100, score));
 
-  const result: any = {
+  const strengths = findStrengths(text, grammar, task);
+  const result: Feedback = {
     source: 'heuristic',
     score,
     estimatedLevel,
@@ -413,7 +418,8 @@ export function heuristicFeedback({ mode, text, level, task = {}, durationSec }:
     vocabulary,
     tone,
     pronunciation: pronunciationWatch(text),
-    strengths: findStrengths(text, grammar, task),
+    strengths,
+    strength: strengths[0],
     recast: grammar.length ? recastText(text, grammar) : '',
     summary:
       grammar.length === 0
@@ -422,7 +428,6 @@ export function heuristicFeedback({ mode, text, level, task = {}, durationSec }:
           ? `Your message comes across clearly. ${grammar.length} small polish point${grammar.length === 1 ? '' : 's'} for the next level, shown in the natural version below.`
           : `${grammar.length} next-level polish point${grammar.length === 1 ? '' : 's'}. Start with ${grammar[0].category.toLowerCase()}.`,
   };
-  result.strength = result.strengths[0];
   if (mode === 'speaking') result.speaking = speakingMetrics(text, durationSec);
   return applyLengthGate(result, { mode, text, task });
 }

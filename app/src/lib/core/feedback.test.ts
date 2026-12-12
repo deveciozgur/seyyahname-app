@@ -74,11 +74,11 @@ test('AI feedback is normalised: missing fields filled, scores clamped, only off
 
 test('an unreadable or failed AI answer falls back to offline feedback with a warning', async () => {
   const garbled = await fb.generateFeedback(input, fakeAsk('{not json').ask);
-  assert.match(garbled.warning, /could not be read/);
+  assert.match(garbled.warning ?? '', /could not be read/);
   assert.ok(garbled.grammar.length > 0);
 
   const down = await fb.generateFeedback(input, fakeAsk(new Error('Gemini error (503)')).ask);
-  assert.match(down.warning, /Gemini error \(503\)\. Showing offline feedback instead\./);
+  assert.match(down.warning ?? '', /Gemini error \(503\)\. Showing offline feedback instead\./);
 });
 
 test('an answer under the word target cannot pass, offline or with the AI', async () => {

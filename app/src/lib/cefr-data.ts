@@ -5,21 +5,21 @@
 export const LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
 export const SKILLS = ['reading', 'writing', 'listening', 'speaking'];
 export const BANDS = LEVELS.flatMap((l) => [`${l}.1`, `${l}.2`]);
-export const bandLevel = (band) => String(band).slice(0, 2);
-export const nextBand = (band) => BANDS[Math.min(BANDS.length - 1, BANDS.indexOf(band) + 1)];
-export const firstBand = (level) => `${level}.1`;
+export const bandLevel = (band: unknown): string => String(band).slice(0, 2);
+export const nextBand = (band: string): string => BANDS[Math.min(BANDS.length - 1, BANDS.indexOf(band) + 1)];
+export const firstBand = (level: string): string => `${level}.1`;
 
 /** Communicative functions. Moving up one sub-band needs one passed task of each, in that skill. */
 export const FUNCTIONS = ['transactional', 'interactional', 'evaluative'];
-export const FUNCTION_INFO = {
+export const FUNCTION_INFO: Record<string, { label: string; short: string; about: string }> = {
   transactional: { label: 'Transactional', short: 'T', about: 'Getting things done: information, services, arrangements.' },
   interactional: { label: 'Interactional', short: 'I', about: 'Building relationships: introductions, news, personal stories.' },
   evaluative: { label: 'Evaluative', short: 'E', about: 'Giving and understanding opinions, feelings and comparisons.' },
 };
 
-export const canDoId = (skill, level, fn) => `${skill}.${level}.${fn}`;
+export const canDoId = (skill: string, level: string, fn: string) => `${skill}.${level}.${fn}`;
 
-export const CAN_DO = {
+export const CAN_DO: Record<string, Record<string, Record<string, string>>> = {
   reading: {
     A1: {
       transactional: 'Can find simple facts such as prices, times and places in short notices and menus.',
@@ -150,10 +150,10 @@ export const CAN_DO = {
   },
 };
 
-export const canDoStatement = (skill, level, fn) => CAN_DO[skill]?.[level]?.[fn] ?? '';
+export const canDoStatement = (skill: string, level: string, fn: string): string => CAN_DO[skill]?.[level]?.[fn] ?? '';
 
 /** Action-oriented goal of each sub-band (CLAUDE.md section 3). The learner is judged on these, not on abstract rules. */
-export const BAND_GOALS = {
+export const BAND_GOALS: Record<string, string> = {
   'A1.1': 'Can introduce themselves and express basic needs.',
   'A1.2': 'Can describe daily routines and their immediate surroundings in simple terms.',
   'A2.1': 'Can talk about past events and handle simple everyday transactions.',

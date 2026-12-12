@@ -9,6 +9,7 @@ import { readChatEvents } from '@/lib/core/chat-events';
 import { CSRF_HEADER, CSRF_VALUE, type AuthStatus, type ChatMessage, type ChatRequest, type FeedbackRequest, type FeedbackResponse, type VerifyResponse } from '@/lib/api-contract';
 import { ApiError, LOCKED_EVENT, RemoteFS, request } from '@/lib/remote-fs';
 import { verifyPin } from '@/lib/auth-client';
+import type { ActivityInput, FeedbackInput, VocabInput } from '@/lib/core/types';
 
 export { LOCKED_EVENT };
 
@@ -84,7 +85,7 @@ export const api = {
       return store.updateProfile({ interests: interests.includes(theme) ? interests.filter((t) => t !== theme) : [...interests, theme] });
     }),
   vocabulary: () => read(() => store.readVocabulary()),
-  addVocabulary: (entries) => mutate(() => store.appendVocabulary(Array.isArray(entries) ? entries : [entries])),
+  addVocabulary: (entries: VocabInput | VocabInput[]) => mutate(() => store.appendVocabulary(Array.isArray(entries) ? entries : [entries])),
   /** At most 6 due words for the warm-up (CLAUDE.md section 1); the Vault review may go through 50. */
   dueVocabulary: (scope: 'warmup' | 'vault' = 'warmup') => read(() => store.dueVocabulary(scope === 'vault' ? 50 : 6)),
   /** grade: SM-2 quality 0-5, or again | hard | good | easy */
@@ -92,9 +93,9 @@ export const api = {
   errors: () => read(() => store.readErrors()),
   sessions: () => read(() => store.listSessions()),
   session: (date: string) => read(() => store.readSession(date)),
-  feedback: (payload) => read(() => generateFeedback(payload, aiReady ? askJson : null)),
-  completeActivity: (payload) => mutate(() => store.completeActivity(payload ?? {})),
-  quickPlay: (payload) => mutate(() => store.completeQuickPlay(payload ?? {})),
+  feedback: (payload: FeedbackInput) => read(() => generateFeedback(payload, aiReady ? askJson : null)),
+  completeActivity: (payload: ActivityInput) => mutate(() => store.completeActivity(payload)),
+  quickPlay: (payload: { correct: number; total: number; theme?: string | null }) => mutate(() => store.completeQuickPlay(payload)),
   setMode: (mode: string) => mutate(() => store.setMode(mode)),
   loot: () => read(() => store.dailyLoot()),
 };

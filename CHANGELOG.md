@@ -4,6 +4,11 @@ Notable changes to Seyyahname. Newest first; dates are YYYY-MM-DD.
 
 ## 2026-12-12
 
+### Types
+- The core logic (`app/src/lib/core`) is typed and compiled with `noImplicitAny`: `types.ts` exports `Profile`,
+  `ActivityInput`, `Feedback`, `Task` and the vocabulary and ledger row shapes. The API client and the activity hook
+  take `ActivityInput`, so a module that sends an unknown field is a type error. `npm run typecheck` runs both checks.
+
 ### Assessment and limits
 - Writing and speaking: an answer under the task's word target cannot pass. Its score stays at 79 or lower, with
   offline and with AI feedback alike, and the summary says how many words are missing. Such an answer is practice:

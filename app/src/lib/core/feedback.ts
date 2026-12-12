@@ -6,6 +6,7 @@ import { applyLengthGate, heuristicFeedback, speakingMetrics } from './heuristic
 import { readErrors, readProfile } from './store.ts';
 import { bandStatus, curriculumState, getBand } from './curriculum.ts';
 import type { FeedbackRequest } from '../api-contract.ts';
+import type { Feedback, FeedbackInput, FeedbackTask, LedgerRow, Profile } from './types.ts';
 
 /** Sends a prompt and a JSON schema to the AI endpoint; resolves with the model's JSON text. */
 export type AskJson = (req: FeedbackRequest) => Promise<{ text: string; model?: string }>;
@@ -60,7 +61,7 @@ const FEEDBACK_SCHEMA = {
   },
 };
 
-function buildPrompt({ mode, text, level, task, profile, topErrors, canDos = [] as { id: string; text: string }[] }) {
+function buildPrompt({ mode, text, level, task, profile, topErrors, canDos = [] }: { mode: string; text: string; level: string; task: FeedbackTask; profile: Profile; topErrors: LedgerRow[]; canDos?: { id: string; text: string }[] }) {
   return [
     `<learner_profile>\n${JSON.stringify({ skill_bands: profile.skill_bands, overall: profile.sub_band, target: profile.target_cefr, interests: profile.interests, weaknesses: profile.metrics?.weaknesses ?? [] })}\n</learner_profile>`,
     topErrors.length ? `<recurring_errors>\n${topErrors.map((e) => `- [${e.category}] "${e.before}" → "${e.after}" (×${e.count})`).join('\n')}\n</recurring_errors>` : '',
@@ -124,7 +125,7 @@ export function normalizeFeedback(data: any) {
   };
 }
 
-export async function generateFeedback(input, ask: AskJson | null) {
+export async function generateFeedback(input: FeedbackInput, ask: AskJson | null): Promise<Feedback> {
   const { mode, text, durationSec } = input;
   if (!ask) return heuristicFeedback(input);
 
@@ -141,8 +142,8 @@ export async function generateFeedback(input, ask: AskJson | null) {
     const reply = await ask({ prompt: buildPrompt({ ...input, task: input.task ?? {}, profile, topErrors: errors.active.slice(0, 5), canDos }), schema: toGeminiSchema(schema) });
     const data: any = normalizeFeedback(JSON.parse(reply.text));
     // Only ids we offered count; without the field the activity falls back to the offline rule.
-    data.can_do_ids = canDos.length && Array.isArray(data.can_do_ids) ? data.can_do_ids.filter((id) => canDos.some((c) => c.id === id)) : undefined;
-    const result: any = { source: 'gemini', model: reply.model, ...data, strength: data.strengths[0] ?? '' };
+    data.can_do_ids = canDos.length && Array.isArray(data.can_do_ids) ? data.can_do_ids.filter((id: unknown) => canDos.some((c) => c.id === id)) : undefined;
+    const result: Feedback = { source: 'gemini', model: reply.model, ...data, strength: data.strengths[0] ?? '' };
     if (mode === 'speaking') result.speaking = { ...speakingMetrics(text, durationSec), ipa: data.pronunciation };
     // The model sees the target length, but the pass mark must not depend on how strictly it applies it.
     return applyLengthGate(result, { mode, text, task: input.task });

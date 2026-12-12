@@ -13,7 +13,7 @@
 // - Sessions: a 5-line summary at the top of each day's file, refreshed after every activity.
 
 
-import { findTable, parseBulletList, parseTables, renderRow } from './markdown.ts';
+import { findTable, parseBulletList, parseTables, renderRow, type MdTable } from './markdown.ts';
 import { onActivity, onQuickPlay, onReview } from './motivation.ts';
 import { normalizeProfile, overallBand, validateProfile } from './schema.ts';
 import { addDays, intervalDays, preview, schedule, toQuality } from './srs.ts';
@@ -21,6 +21,10 @@ import { applyEvidence, curriculumState, maxBand } from './curriculum.ts';
 import { isCapitalization } from './spelling.ts';
 import { cap, clock, today } from './util.ts';
 import { BANDS, FUNCTIONS, FUNCTION_INFO, LEVELS, SKILLS, bandLevel, nextBand } from '../cefr-data.ts';
+import type { ActivityInput, BandProgress, ErrorInput, FnName, HistoryEvent, Ledger, LedgerRow, Profile, ProfilePatch, ResolvedRow, SrsQueueItem, VocabInput, VocabRow } from './types.ts';
+
+/** The function names as slot keys of a sub-band's progress. */
+const FNS = FUNCTIONS as FnName[];
 
 export { LEVELS, SKILLS, addDays };
 
@@ -78,31 +82,34 @@ async function readText(target: string, fallback: string | null = '') {
 
 // ---------- dates ----------
 export { today };
-const norm = (s) => String(s ?? '').toLowerCase().replace(/[^\p{L}\p{N}\s']/gu, '').replace(/\s+/g, ' ').trim();
+const norm = (s: unknown) => String(s ?? '').toLowerCase().replace(/[^\p{L}\p{N}\s']/gu, '').replace(/\s+/g, ' ').trim();
 /** Ledger categories match exactly, except that the old British "Capitalisation" equals "Capitalization". */
-const sameCategory = (a, b) => a === b || (isCapitalization(a) && isCapitalization(b));
+const sameCategory = (a: string, b: string | undefined) => a === b || (isCapitalization(a) && isCapitalization(b ?? ''));
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 // ---------- tables by header name ----------
-const headerKey = (h) => h.toLowerCase().replace(/[^a-z0-9]/g, '');
+/** A table column: the row key, the header written to the file, and older headers still read. */
+type Field = { key: string; header: string; aliases?: string[] };
+
+const headerKey = (h: string) => h.toLowerCase().replace(/[^a-z0-9]/g, '');
 
 /** Maps table rows to objects using header names (with aliases), so column order and old headers don't matter. */
-function tableObjects(table, schema) {
+function tableObjects<T>(table: MdTable | null, schema: Field[]): T[] {
   if (!table) return [];
   const idx = schema.map((f) => table.headers.findIndex((h) => [f.header, ...(f.aliases ?? [])].some((name) => headerKey(name) === headerKey(h))));
-  return table.rows.map((cells) => Object.fromEntries(schema.map((f, i) => [f.key, idx[i] === -1 ? '' : (cells[idx[i]] ?? '')])));
+  return table.rows.map((cells) => Object.fromEntries(schema.map((f, i) => [f.key, idx[i] === -1 ? '' : (cells[idx[i]] ?? '')])) as T);
 }
 
-const hasColumn = (table, field) => table.headers.some((h) => [field.header, ...(field.aliases ?? [])].some((name) => headerKey(name) === headerKey(h)));
+const hasColumn = (table: MdTable, field: Field) => table.headers.some((h) => [field.header, ...(field.aliases ?? [])].some((name) => headerKey(name) === headerKey(h)));
 
 /**
  * The table under `heading` if it has the schema's `marker` columns, or else (a heading renamed by hand) the first
  * table that has them. Without the fallback a renamed heading would read as an empty table and the next save would
  * write the file back without its rows.
  */
-function locateTable(md, heading, schema, markers: string[]) {
+function locateTable(md: string, heading: string, schema: Field[], markers: string[]): MdTable | null {
   const fields = schema.filter((f) => markers.includes(f.key));
-  const fits = (t) => fields.every((f) => hasColumn(t, f));
+  const fits = (t: MdTable) => fields.every((f) => hasColumn(t, f));
   const byHeading = findTable(md, heading);
   if (byHeading && fits(byHeading)) return byHeading;
   return parseTables(md).find(fits) ?? null;
@@ -113,19 +120,19 @@ function locateTable(md, heading, schema, markers: string[]) {
  * back without the learner's vocabulary or ledger. `found` are the tables the reader used; any other table with
  * rows blocks the write.
  */
-function assertRowsRecognised(name: string, md: string, found) {
-  const known = new Set(found.filter(Boolean).map((t) => t.start));
+function assertRowsRecognised(name: string, md: string, found: (MdTable | null)[]) {
+  const known = new Set(found.flatMap((t) => (t ? [t.start] : [])));
   if (parseTables(md).some((t) => t.rows.length > 0 && !known.has(t.start))) {
     throw Object.assign(new Error(`${name} has table rows the app does not recognise (renamed headings or columns?), so it was not saved. Restore the original headings and try again.`), { status: 409 });
   }
 }
 
-function renderTable(schema, objs) {
-  return [renderRow(schema.map((f) => f.header)), `|${schema.map(() => '---').join('|')}|`, ...objs.map((o) => renderRow(schema.map((f) => o[f.key] ?? '')))].join('\n');
+function renderTable(schema: Field[], objs: object[]) {
+  return [renderRow(schema.map((f) => f.header)), `|${schema.map(() => '---').join('|')}|`, ...objs.map((o) => renderRow(schema.map((f) => (o as Record<string, unknown>)[f.key] ?? '')))].join('\n');
 }
 
 // ---------- profile ----------
-export async function readProfile() {
+export async function readProfile(): Promise<Profile> {
   const raw = await storage().read('profile.json');
   if (raw === null) throw Object.assign(new Error('profile.json is missing'), { status: 404 });
   return normalizeProfile(JSON.parse(raw));
@@ -138,12 +145,12 @@ export async function readProfile() {
  */
 export const HISTORY_LIMIT = 1000;
 
-const serialize = (profile) => {
+const serialize = (profile: Profile) => {
   if (Array.isArray(profile.history) && profile.history.length > HISTORY_LIMIT) profile.history = profile.history.slice(-HISTORY_LIMIT);
   return JSON.stringify(profile, null, 2) + '\n';
 };
 
-export function writeProfile(input) {
+export function writeProfile(input: unknown) {
   const errors = validateProfile(input);
   const profile = normalizeProfile(input);
   if (errors.length) return Promise.reject(Object.assign(new Error(errors.join('; ')), { status: 400 }));
@@ -158,7 +165,7 @@ export function writeProfile(input) {
  * Merges a partial profile into profile.json (top-level keys; `gamification` one level deep),
  * so a client can send only what changed without wiping metrics, diagnostic or history.
  */
-export function updateProfile(patch) {
+export function updateProfile(patch: ProfilePatch) {
   const errors = validateProfile(patch);
   if (errors.length) return Promise.reject(Object.assign(new Error(errors.join('; ')), { status: 400 }));
   return exclusive(async () => {
@@ -172,20 +179,20 @@ export function updateProfile(patch) {
 
 /** Keeps skills, overall level and sub-band consistent with the per-skill sub-bands. */
 /** The overall sub-band is the higher of the skills' average and the curriculum band (completed Can-Dos). */
-function syncLevels(profile) {
+function syncLevels(profile: Profile) {
   for (const s of SKILLS) profile.skills[s] = bandLevel(profile.skill_bands[s]);
   profile.sub_band = maxBand(overallBand(profile.skill_bands), profile.curriculum?.band ?? '');
   profile.overall_cefr = bandLevel(profile.sub_band);
   curriculumState(profile);
 }
 
-const bandProgress = (profile, skill, band) => profile.progress?.[skill]?.[band] ?? { transactional: null, interactional: null, evaluative: null, passed: [] };
-const usedAtLevel = (profile, skill, level) =>
-  new Set(BANDS.filter((b) => bandLevel(b) === level).flatMap((b) => FUNCTIONS.map((f) => bandProgress(profile, skill, b)[f]).filter(Boolean)));
+const bandProgress = (profile: Profile, skill: string, band: string): BandProgress => profile.progress?.[skill]?.[band] ?? { transactional: null, interactional: null, evaluative: null, passed: [] };
+const usedAtLevel = (profile: Profile, skill: string, level: string) =>
+  new Set(BANDS.filter((b) => bandLevel(b) === level).flatMap((b) => FNS.map((f) => bandProgress(profile, skill, b)[f]).filter(Boolean)));
 
 // ---------- vocabulary (SM-2 spaced repetition) ----------
 const VOCAB_HEADING = 'Vocabulary Log';
-const VOCAB_SCHEMA = [
+const VOCAB_SCHEMA: Field[] = [
   { key: 'date', header: 'Date' },
   { key: 'original', header: 'Original', aliases: ['Word / Phrase', 'Word'] },
   { key: 'upgraded', header: 'Upgraded', aliases: ['C1/C2 Alternative', 'Alternative', 'Target Upgrade'] },
@@ -199,7 +206,7 @@ const VOCAB_SCHEMA = [
   { key: 'mastered', header: 'Mastered?', aliases: ['Mastered'] },
 ];
 
-function renderVocabulary(rows) {
+function renderVocabulary(rows: VocabRow[]) {
   return `# ${VOCAB_HEADING}
 
 Words and phrases under SM-2 spaced repetition. Review intervals: 1, 3, 7, 14 and 30 days, then the interval grows by the ease factor.
@@ -213,7 +220,7 @@ ${renderTable(VOCAB_SCHEMA, rows)}
 `;
 }
 
-function withSrsDefaults(r) {
+function withSrsDefaults(r: VocabRow): VocabRow {
   const stage = `${intervalDays(r.stage)}d`;
   const mastered = /^y/i.test(r.mastered) ? 'Yes' : 'No';
   const base = DATE_RE.test(r.date) ? r.date : today();
@@ -223,17 +230,17 @@ function withSrsDefaults(r) {
   return { ...r, stage, mastered, next, ease, reps };
 }
 
-const vocabTable = (md) => locateTable(md, VOCAB_HEADING, VOCAB_SCHEMA, ['original']);
+const vocabTable = (md: string) => locateTable(md, VOCAB_HEADING, VOCAB_SCHEMA, ['original']);
 
-async function loadVocabulary() {
+async function loadVocabulary(): Promise<VocabRow[]> {
   const md = await readText(file('vocabulary.md'));
-  return tableObjects(vocabTable(md), VOCAB_SCHEMA).map(withSrsDefaults);
+  return tableObjects<VocabRow>(vocabTable(md), VOCAB_SCHEMA).map(withSrsDefaults);
 }
 
-const isDue = (r, day = today()) => r.next <= day;
+const isDue = (r: Pick<VocabRow, 'next'>, day = today()) => r.next <= day;
 
 /** Derived snapshot for profile.json: the next reviews in date order (vocabulary.md is authoritative). */
-function srsQueue(rows, limit = 20) {
+function srsQueue(rows: VocabRow[], limit = 20): SrsQueueItem[] {
   return [...rows]
     .sort((a, b) => a.next.localeCompare(b.next) || a.date.localeCompare(b.date))
     .slice(0, limit)
@@ -251,7 +258,7 @@ export async function dueVocabulary(limit = 6) {
 }
 
 /** Accepts both the app's task shape ({word, alternative}) and the file shape ({original, upgraded}). */
-function toVocabRow(e) {
+function toVocabRow(e: VocabInput): VocabRow {
   const date = e.date ?? today();
   return {
     date,
@@ -268,10 +275,10 @@ function toVocabRow(e) {
   };
 }
 
-async function appendVocabularyUnlocked(entries) {
+async function appendVocabularyUnlocked(entries: VocabInput[]) {
   const rows = await loadVocabulary();
   const seen = new Set(rows.map((r) => r.original.toLowerCase()));
-  const added: ReturnType<typeof toVocabRow>[] = [];
+  const added: VocabRow[] = [];
   for (const e of entries) {
     const row = toVocabRow(e);
     if (!row.original || seen.has(row.original.toLowerCase())) continue;
@@ -283,7 +290,7 @@ async function appendVocabularyUnlocked(entries) {
   return { added, rows };
 }
 
-export const appendVocabulary = (entries) =>
+export const appendVocabulary = (entries: VocabInput[]) =>
   exclusive(async () => {
     const { added, rows } = await appendVocabularyUnlocked(entries);
     if (added.length) {
@@ -294,13 +301,13 @@ export const appendVocabulary = (entries) =>
     return added;
   });
 
-const GRADE_ALIASES = { got: 'good' };
+const GRADE_ALIASES: Record<string, string> = { got: 'good' };
 const gradeName = (q: number) => (q < 3 ? 'again' : q === 3 ? 'hard' : q === 4 ? 'good' : 'easy');
 
 /** Grades one review: an SM-2 quality 0-5, or again | hard | good | easy (= 1 | 3 | 4 | 5). */
-export const reviewVocabulary = (original, gradeIn) =>
+export const reviewVocabulary = (original: string, gradeIn: string | number) =>
   exclusive(async () => {
-    const quality = toQuality(GRADE_ALIASES[gradeIn] ?? gradeIn);
+    const quality = toQuality(GRADE_ALIASES[String(gradeIn)] ?? gradeIn);
     const grade = gradeName(quality);
     const rows = await loadVocabulary();
     const row = rows.find((r) => r.original.toLowerCase() === String(original ?? '').toLowerCase());
@@ -326,7 +333,7 @@ export const reviewVocabulary = (original, gradeIn) =>
 // ---------- error ledger ----------
 const ACTIVE_HEADING = 'Active Errors';
 const RESOLVED_HEADING = 'Resolved';
-const ACTIVE_SCHEMA = [
+const ACTIVE_SCHEMA: Field[] = [
   { key: 'id', header: '#' },
   { key: 'category', header: 'Category' },
   { key: 'before', header: 'Error (before)', aliases: ['Error'] },
@@ -338,7 +345,7 @@ const ACTIVE_SCHEMA = [
   { key: 'streak', header: 'Correct Streak' },
   { key: 'lastCorrect', header: 'Last Correct' },
 ];
-const RESOLVED_SCHEMA = [
+const RESOLVED_SCHEMA: Field[] = [
   { key: 'id', header: '#' },
   { key: 'category', header: 'Category' },
   { key: 'before', header: 'Error', aliases: ['Error (before)'] },
@@ -346,18 +353,16 @@ const RESOLVED_SCHEMA = [
   { key: 'resolvedOn', header: 'Resolved On' },
 ];
 
-const activeTable = (md) => locateTable(md, ACTIVE_HEADING, ACTIVE_SCHEMA, ['before', 'count']);
-const resolvedTable = (md) => locateTable(md, RESOLVED_HEADING, RESOLVED_SCHEMA, ['before', 'resolvedOn']);
+const activeTable = (md: string) => locateTable(md, ACTIVE_HEADING, ACTIVE_SCHEMA, ['before', 'count']);
+const resolvedTable = (md: string) => locateTable(md, RESOLVED_HEADING, RESOLVED_SCHEMA, ['before', 'resolvedOn']);
 
 /** The tables each Markdown coach file is read from, for the write guard in writeAtomic. */
-type LedgerRow = { id: string; category: string; before: string; after: string; rule: string; count: number; firstSeen: string; lastSeen: string; streak: number; lastCorrect: string };
-
-const TABLE_FILES = {
+const TABLE_FILES: Record<string, (md: string) => (MdTable | null)[]> = {
   'vocabulary.md': (md) => [vocabTable(md)],
   'error_ledger.md': (md) => [activeTable(md), resolvedTable(md)],
 };
 
-function renderLedger({ active, resolved, watchlist }) {
+function renderLedger({ active, resolved, watchlist }: Ledger) {
   return `# Error Ledger
 
 Persistent grammar and spelling patterns.
@@ -378,17 +383,19 @@ ${watchlist.map((w) => `- ${w}`).join('\n')}
 `;
 }
 
-export async function readErrors() {
+export async function readErrors(): Promise<Ledger> {
   const md = await readText(file('error_ledger.md'));
-  const active = tableObjects(activeTable(md), ACTIVE_SCHEMA).map((r) => ({ ...r, count: Number(r.count) || 0, streak: Number(r.streak) || 0 }));
-  const resolved = tableObjects(resolvedTable(md), RESOLVED_SCHEMA);
+  // Cells are text in the file; Count and Correct Streak are numbers in the app.
+  type ActiveCells = Omit<LedgerRow, 'count' | 'streak'> & { count: string; streak: string };
+  const active: LedgerRow[] = tableObjects<ActiveCells>(activeTable(md), ACTIVE_SCHEMA).map((r) => ({ ...r, count: Number(r.count) || 0, streak: Number(r.streak) || 0 }));
+  const resolved = tableObjects<ResolvedRow>(resolvedTable(md), RESOLVED_SCHEMA);
   const watchlist = parseBulletList(md, 'Watchlist');
   return { active, resolved, watchlist };
 }
 
-const sortActive = (active) => active.sort((a, b) => b.count - a.count || Number(a.id) - Number(b.id));
+const sortActive = (active: LedgerRow[]) => active.sort((a, b) => b.count - a.count || Number(a.id) - Number(b.id));
 
-async function logErrorsUnlocked(entries, date = today()) {
+async function logErrorsUnlocked(entries: ErrorInput[], date = today()) {
   const ledger = await readErrors();
   const { active, resolved } = ledger;
   let nextId = Math.max(0, ...[...active, ...resolved].map((r) => Number(r.id) || 0)) + 1;
@@ -413,9 +420,9 @@ async function logErrorsUnlocked(entries, date = today()) {
   return logged;
 }
 
-const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** Whether `text` contains `phrase` as whole words. Capitalization patterns are matched case-sensitively. */
-function containsPhrase(text, phrase, caseSensitive) {
+function containsPhrase(text: string, phrase: unknown, caseSensitive: boolean) {
   const p = String(phrase ?? '').trim().replace(/[.!?]+$/, '');
   if (!p) return false;
   return new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(p)}(?![\\p{L}\\p{N}])`, caseSensitive ? 'u' : 'iu').test(text);
@@ -425,7 +432,7 @@ function containsPhrase(text, phrase, caseSensitive) {
  * Credits correct use of logged patterns in a learner response: +1 streak per day when the correct form
  * appears and the old pattern does not. Patterns reaching the streak target move to Resolved.
  */
-async function creditCorrectUseUnlocked(response, skipIds, date = today()) {
+async function creditCorrectUseUnlocked(response: string | undefined, skipIds: Set<string>, date = today()): Promise<{ credited: LedgerRow[]; resolvedNow: LedgerRow[] }> {
   if (!response?.trim()) return { credited: [], resolvedNow: [] };
   const ledger = await readErrors();
   const credited: LedgerRow[] = [];
@@ -454,20 +461,20 @@ export async function listSessions() {
   return names.filter((n) => n.endsWith('.md') && DATE_RE.test(n.replace(/\.md$/, ''))).map((n) => n.replace(/\.md$/, '')).sort().reverse();
 }
 
-export async function readSession(date) {
+export async function readSession(date: string) {
   if (!DATE_RE.test(date)) throw Object.assign(new Error('Invalid date'), { status: 400 });
   const md = await readText(`sessions/${date}.md`, null);
   if (md === null) throw Object.assign(new Error('Session not found'), { status: 404 });
   return md;
 }
 
-const missingFunctions = (profile, skill) => {
+const missingFunctions = (profile: Profile, skill: string) => {
   const prog = bandProgress(profile, skill, profile.skill_bands[skill]);
-  return FUNCTIONS.filter((f) => !prog[f]);
+  return FNS.filter((f) => !prog[f]);
 };
 
 /** The next concrete goal: the most frequent pattern plus the skill closest to its next sub-band. */
-export function nextMilestone(profile, active) {
+export function nextMilestone(profile: Profile, active: Pick<LedgerRow, 'category' | 'before' | 'after'>[]) {
   const candidates = SKILLS.filter((s) => profile.skill_bands[s] !== BANDS[BANDS.length - 1]).map((s) => ({ s, missing: missingFunctions(profile, s) }));
   candidates.sort((a, b) => a.missing.length - b.missing.length);
   const parts: string[] = [];
@@ -479,20 +486,20 @@ export function nextMilestone(profile, active) {
 }
 
 /** Exactly five lines, regenerated from the day's data. */
-function renderSummary(profile, active, addedToday) {
+function renderSummary(profile: Profile, active: LedgerRow[], addedToday: number) {
   const date = today();
   const events = profile.history.filter((h) => h.date === date);
   const acts = events.filter((h) => h.event === 'activity');
   const reviews = events.filter((h) => h.event === 'review');
-  const skillsDone = [...new Set(acts.map((a) => a.skill))];
+  const skillsDone = [...new Set(acts.map((a) => a.skill ?? ''))];
   const points = events.reduce((n, h) => n + (h.points ?? 0), 0);
   const g = profile.gamification;
 
   const scores = SKILLS.filter((s) => acts.some((a) => a.skill === s)).map((s) => {
     const list = acts.filter((a) => a.skill === s);
-    return `${cap(s)} ${Math.round(list.reduce((n, a) => n + a.score, 0) / list.length)}`;
+    return `${cap(s)} ${Math.round(list.reduce((n, a) => n + (a.score ?? 0), 0) / list.length)}`;
   });
-  const ups = acts.filter((a) => a.band_change).map((a) => `${cap(a.skill)} ${a.band_change}`);
+  const ups = acts.filter((a) => a.band_change).map((a) => `${cap(a.skill ?? '')} ${a.band_change}`);
   const canDos = profile.can_do_mastered.filter((c) => c.date === date).length;
   const bands = SKILLS.map((s) => `${cap(s)} ${profile.skill_bands[s]} (${FUNCTIONS.length - missingFunctions(profile, s).length}/3)`);
   const errorsToday = active.filter((e) => e.lastSeen === date);
@@ -503,13 +510,13 @@ function renderSummary(profile, active, addedToday) {
     `- **Practice:** ${acts.length} ${acts.length === 1 ? 'activity' : 'activities'}${skillsDone.length ? ` (${skillsDone.map(cap).join(', ')})` : ''}; ${reviews.length} SRS review${reviews.length === 1 ? '' : 's'} (${recalled} recalled); ${addedToday} new word${addedToday === 1 ? '' : 's'}; +${points} XP; day ${g.streak_days} streak.`,
     `- **Scores:** ${scores.length ? scores.join(', ') : 'no scored tasks yet'}; confidence index ${g.confidence_index}.`,
     `- **CEFR:** overall ${profile.sub_band}; ${bands.join(', ')}${ups.length ? `. Sub-band up: ${ups.join(', ')}` : ''}${canDos ? `. Can-Do achieved: ${canDos}` : ''}.`,
-    `- **Polish:** ${errorsToday.length ? `${errorsToday.length} pattern${errorsToday.length === 1 ? '' : 's'} logged or repeated today; most frequent: ${topToday.category} (×${topToday.count})` : 'no persistent patterns today'}.`,
+    `- **Polish:** ${topToday ? `${errorsToday.length} pattern${errorsToday.length === 1 ? '' : 's'} logged or repeated today; most frequent: ${topToday.category} (×${topToday.count})` : 'no persistent patterns today'}.`,
     `- **Next:** ${nextMilestone(profile, active)}`,
   ].join('\n');
 }
 
 /** Puts the summary section first (after the title) and appends `entryMd` to the Activity Log. */
-async function writeSessionUnlocked(entryMd, profile) {
+async function writeSessionUnlocked(entryMd: string, profile: Profile) {
   const target = `sessions/${today()}.md`;
   let md = await readText(target, `# Session ${today()}\n`);
   const [{ active }, vocab] = await Promise.all([readErrors(), loadVocabulary()]);
@@ -535,7 +542,15 @@ async function writeSessionUnlocked(entryMd, profile) {
 }
 
 // ---------- activity completion ----------
-function sessionEntry(a, outcome, loggedErrors, addedWords, credit, canDo, cur: ReturnType<typeof applyEvidence> | null = null) {
+function sessionEntry(
+  a: ActivityInput & { wins?: string[] },
+  outcome: string,
+  loggedErrors: (LedgerRow & { repeated: boolean })[],
+  addedWords: VocabRow[],
+  credit: { credited: LedgerRow[]; resolvedNow: LedgerRow[] },
+  canDo: string | null,
+  cur: ReturnType<typeof applyEvidence> | null = null,
+) {
   const lines = [`### ${clock()} ${cap(a.skill)} (${a.level}${a.fn ? `, ${FUNCTION_INFO[a.fn].label}` : ''}), ${a.score}%`, `- **Task:** ${a.taskTitle}`];
   if (a.summary) lines.push(`- **Summary:** ${a.summary}`);
   if (a.response) lines.push(`- **Response:** ${String(a.response).replace(/\s+/g, ' ').slice(0, 600)}`);
@@ -553,7 +568,7 @@ function sessionEntry(a, outcome, loggedErrors, addedWords, credit, canDo, cur: 
 
 type Change = { skill: string; from: string; to: string };
 
-function assertActivity(a) {
+function assertActivity(a: ActivityInput) {
   if (!SKILLS.includes(a.skill)) throw Object.assign(new Error('Unknown skill'), { status: 400 });
   if (!LEVELS.includes(a.level)) throw Object.assign(new Error('Unknown level'), { status: 400 });
   if (a.fn && !FUNCTIONS.includes(a.fn)) throw Object.assign(new Error('Unknown function'), { status: 400 });
@@ -566,8 +581,10 @@ function assertActivity(a) {
 /** Skills whose answers the learner sees after checking: a retry the same day cannot fill a sub-band slot. */
 const REVEALS_ANSWERS = new Set(['reading', 'listening']);
 
-function applySubBandProgress(profile, a, taskId: string, repeat = false) {
+function applySubBandProgress(profile: Profile, a: ActivityInput, taskId: string, repeat = false) {
   const { score } = a;
+  // assertActivity() has checked the name.
+  const fn = (a.fn || null) as FnName | null;
   const band = profile.skill_bands[a.skill];
   const current = bandLevel(band);
   const passed = score >= MASTERY_THRESHOLD;
@@ -577,16 +594,16 @@ function applySubBandProgress(profile, a, taskId: string, repeat = false) {
   if (passed && !prog.passed.includes(taskId) && a.level === current) prog.passed.push(taskId);
   let slotFilled = false;
   const revealed = repeat && REVEALS_ANSWERS.has(a.skill);
-  if (passed && a.fn && a.level === current && !revealed && !prog[a.fn] && !usedAtLevel(profile, a.skill, current).has(taskId)) {
-    prog[a.fn] = taskId;
+  if (passed && fn && a.level === current && !revealed && !prog[fn] && !usedAtLevel(profile, a.skill, current).has(taskId)) {
+    prog[fn] = taskId;
     slotFilled = true;
   }
 
   let bandChange: Change | null = null;
   let levelChange: Change | null = null;
   let outcome: string;
-  const filled = FUNCTIONS.filter((f) => prog[f]);
-  if (filled.length === FUNCTIONS.length && band !== BANDS[BANDS.length - 1]) {
+  const filled = FNS.filter((f) => prog[f]);
+  if (filled.length === FNS.length && band !== BANDS[BANDS.length - 1]) {
     const to = nextBand(band);
     bandChange = { skill: a.skill, from: band, to };
     if (bandLevel(to) !== current) levelChange = { skill: a.skill, from: current, to: bandLevel(to) };
@@ -596,19 +613,19 @@ function applySubBandProgress(profile, a, taskId: string, repeat = false) {
     outcome = `building toward ${MASTERY_THRESHOLD}%: one more round with the polish points above, then this task counts`;
   } else if (a.level !== current) {
     outcome = LEVELS.indexOf(a.level) > LEVELS.indexOf(current) ? `${MASTERY_THRESHOLD}%+ above your level, noted; sub-band steps use ${current} tasks` : `review task below your level (${current})`;
-  } else if (revealed && a.fn && !prog[a.fn]) {
-    outcome = `a retry after the answers were shown; this task can clear the ${FUNCTION_INFO[a.fn].label} slot on another day`;
-  } else if (slotFilled) {
-    outcome = `${FUNCTION_INFO[a.fn].label} task cleared at ${band} (${filled.length}/3)`;
+  } else if (revealed && fn && !prog[fn]) {
+    outcome = `a retry after the answers were shown; this task can clear the ${FUNCTION_INFO[fn].label} slot on another day`;
+  } else if (slotFilled && fn) {
+    outcome = `${FUNCTION_INFO[fn].label} task cleared at ${band} (${filled.length}/3)`;
   } else {
-    const missing = FUNCTIONS.filter((f) => !prog[f]).map((f) => FUNCTION_INFO[f].label);
+    const missing = FNS.filter((f) => !prog[f]).map((f) => FUNCTION_INFO[f].label);
     outcome = `well done; for ${nextBand(band)} you still need ${missing.join(' and ')} ${current} task${missing.length === 1 ? '' : 's'} (a different task each)`;
   }
   return { band, current, slotFilled, bandChange, levelChange, outcome };
 }
 
 /** Activity count and the per-skill running average. */
-function recordStats(profile, skill: string, score: number) {
+function recordStats(profile: Profile, skill: string, score: number) {
   const stats = profile.stats;
   stats.per_skill ??= {};
   stats.activities_completed = (stats.activities_completed ?? 0) + 1;
@@ -620,17 +637,17 @@ function recordStats(profile, skill: string, score: number) {
 }
 
 /** Vocabulary estimate, top weaknesses (by active ledger count), strengths (90%+ averages) and the next milestone. */
-function recordMetrics(profile, addedWords: number, active) {
+function recordMetrics(profile: Profile, addedWords: number, active: LedgerRow[]) {
   profile.metrics.vocabulary_size_estimate = (profile.metrics.vocabulary_size_estimate ?? 0) + addedWords;
   const byCat: Record<string, number> = {};
   for (const e of active) byCat[e.category] = (byCat[e.category] ?? 0) + e.count;
   profile.metrics.weaknesses = Object.entries(byCat).sort((x, y) => y[1] - x[1]).slice(0, 5).map(([c]) => c);
-  profile.metrics.strengths = SKILLS.filter((s) => (profile.stats.per_skill[s]?.average_score ?? 0) >= 90).map((s) => `${s} (${profile.skill_bands[s]})`);
+  profile.metrics.strengths = SKILLS.filter((s) => (profile.stats.per_skill?.[s]?.average_score ?? 0) >= 90).map((s) => `${s} (${profile.skill_bands[s]})`);
   profile.metrics.next_milestone = nextMilestone(profile, active);
 }
 
 /** Placement: the first finished task per skill records the baseline; with all four the diagnostic completes. */
-function recordDiagnostic(profile, a) {
+function recordDiagnostic(profile: Profile, a: ActivityInput) {
   const diag = profile.diagnostic;
   if (!diag || diag.status === 'completed') return;
   diag.status = 'in_progress';
@@ -649,12 +666,12 @@ function recordDiagnostic(profile, a) {
  * profile.json (bands, can-dos, progress, gamification, stats, diagnostic, history, srs_queue),
  * vocabulary.md, error_ledger.md, sessions/<today>.md.
  */
-export const completeActivity = (input) =>
+export const completeActivity = (input: ActivityInput) =>
   exclusive(async () => {
     assertActivity(input);
     const score = Math.max(0, Math.min(100, Math.round(Number(input.score) || 0)));
     const taskId = String(input.taskId ?? input.taskTitle ?? 'task');
-    const a = { ...input, score };
+    const a: ActivityInput = { ...input, score };
     // One date for the whole activity, so one that crosses midnight is not split across two days.
     const day = today();
 
@@ -680,7 +697,7 @@ export const completeActivity = (input) =>
     recordMetrics(profile, addedWords.length, (await readErrors()).active);
     recordDiagnostic(profile, a);
 
-    const entry: Record<string, any> = {
+    const entry: HistoryEvent = {
       date: day,
       time: clock(),
       event: 'activity',
@@ -735,7 +752,7 @@ export const completeActivity = (input) =>
       outcome,
       canDo,
       curriculum: cur,
-      functions: { band: nowBand, done: FUNCTIONS.filter((f) => nowProg[f]) },
+      functions: { band: nowBand, done: FNS.filter((f) => nowProg[f]) },
       loggedErrors,
       credited: credit.credited,
       resolvedErrors: credit.resolvedNow,
@@ -744,7 +761,7 @@ export const completeActivity = (input) =>
     };
   });
 /** Low-Effort Mode quick play: light, tap-only questions. Rewards effort, never affects levels. */
-export const completeQuickPlay = ({ correct, total, theme }) =>
+export const completeQuickPlay = ({ correct, total, theme }: { correct: number; total: number; theme?: string | null }) =>
   exclusive(async () => {
     const c = Math.max(0, Math.round(Number(correct) || 0));
     const t = Math.max(1, Math.round(Number(total) || 1));
@@ -758,7 +775,7 @@ export const completeQuickPlay = ({ correct, total, theme }) =>
     return { profile, motivation, files: ['profile.json', sessionFile] };
   });
 
-export const setMode = (mode) =>
+export const setMode = (mode: string) =>
   exclusive(async () => {
     if (!['normal', 'low'].includes(mode)) throw Object.assign(new Error('mode must be "normal" or "low"'), { status: 400 });
     const profile = await readProfile();
@@ -785,7 +802,7 @@ export async function dailyLoot(date = today()) {
     resolved: ledger.resolved.filter((e) => e.resolvedOn === date),
     milestones: g.unlocked_milestones.filter((x) => x.date === date),
     canDos: profile.can_do_mastered.filter((c) => c.date === date),
-    bandUps: events.filter((h) => h.band_change).map((h) => ({ skill: h.skill, change: h.band_change })),
+    bandUps: events.filter((h) => h.band_change).map((h) => ({ skill: h.skill ?? '', change: h.band_change ?? '' })),
     streak: g.streak_days,
     confidence: g.confidence_index,
     subBand: profile.sub_band,

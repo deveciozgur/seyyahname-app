@@ -72,7 +72,7 @@ test('shrinking answers switch to Low-Effort Mode', () => {
   act(p, { skill: 'writing', response: 'x '.repeat(40), words: 40 });
   act(p, { skill: 'writing', response: 'x '.repeat(44), words: 44 });
   const r = act(p, { skill: 'writing', response: 'yes ok fine', words: 3, score: 70, slotFilled: false, canDo: null });
-  assert.match(r.lowEffort.reason, /shorter/);
+  assert.match(r.lowEffort.reason ?? '', /shorter/);
 });
 
 test('confidence index starts at 80 and moves with performance; band steps unlock milestones', () => {

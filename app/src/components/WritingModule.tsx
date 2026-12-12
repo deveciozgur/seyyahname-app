@@ -6,6 +6,7 @@ import { api } from '@/api';
 import { readStored, useActivity, writeStored } from '@/lib/useActivity';
 import FeedbackCard, { feedbackToActivity } from './FeedbackCard';
 import { Button, Panel, SaveReceipt, TaskPicker, TaskTitle, Hint } from './ui';
+import type { Feedback } from '@/lib/core/types';
 
 /** A half-finished answer built from the sentence starters, for the frustration shield. */
 const starter = (task) => (task.hints ?? []).join(' ');
@@ -25,7 +26,7 @@ export default function WritingModule({ level, tasks, onActivitySaved, passedIds
   const draftKey = `coach.draft.${task.id}`;
   const [text, setText] = useState(() => readStored(draftKey, ''));
   const [submitted, setSubmitted] = useState('');
-  const [feedback, setFeedback] = useState(null);
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const activity = useActivity(onActivitySaved);

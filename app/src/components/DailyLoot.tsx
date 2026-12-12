@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
-import { Gift, CaretDown, Flame, Medal, TrendUp, Trophy, BookmarkSimple, SealCheck } from '@phosphor-icons/react';
+import { Gift, CaretDown, Flame, Medal, TrendUp, Trophy, BookmarkSimple, SealCheck, type Icon as PhosphorIcon } from '@phosphor-icons/react';
 import { api } from '@/api';
 import { readStored, writeStored } from '@/lib/useActivity';
 import { Panel } from './ui';
@@ -61,12 +61,14 @@ export default function DailyLoot({ refreshKey }) {
         <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} transition={{ duration: 0.4, ease }} className="relative overflow-hidden">
           <div className="space-y-5 border-t border-line px-6 pt-5 pb-6">
             <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {[
-                ['Streak', `${loot.streak} ${loot.streak === 1 ? 'day' : 'days'}`, Flame],
-                ['Tasks', loot.activities, null],
-                ['Reviews', loot.reviews, null],
-                ['Sub-band', loot.subBand, null],
-              ].map(([label, value, Icon]) => (
+              {(
+                [
+                  ['Streak', `${loot.streak} ${loot.streak === 1 ? 'day' : 'days'}`, Flame],
+                  ['Tasks', loot.activities, null],
+                  ['Reviews', loot.reviews, null],
+                  ['Sub-band', loot.subBand, null],
+                ] as [string, string | number, PhosphorIcon | null][]
+              ).map(([label, value, Icon]) => (
                 <div key={label}>
                   <dt className="flex items-center gap-1 text-xs text-ink-3">
                     {Icon && <Icon size={12} weight="fill" className="text-amber" />}
