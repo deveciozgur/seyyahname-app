@@ -13,17 +13,17 @@ export const maxDuration = 120;
 
 export function POST(req: NextRequest) {
   return handle(async () => {
-    await assertAuthenticated(req);
+    const who = await assertAuthenticated(req);
     assertSameApp(req);
     if (!env.geminiKey) throw new HttpError('GEMINI_API_KEY is not set.', 503);
     const body = await readJson<FeedbackRequest>(req, 256 * 1024);
     const prompt = typeof body.prompt === 'string' ? body.prompt.slice(0, 20000) : '';
     if (!prompt) throw new HttpError('prompt is required.', 400);
-    assertAiQuota();
+    assertAiQuota(who.learner);
     const schema = body.schema && typeof body.schema === 'object' && !Array.isArray(body.schema) ? body.schema : undefined;
     const started = Date.now();
     try {
-      const result = await generateFeedbackJson(feedbackInstruction(await storage().readProfile()), prompt, schema, req.signal, assertAiQuota);
+      const result = await generateFeedbackJson(feedbackInstruction(await storage(who.learner).readProfile()), prompt, schema, req.signal, () => assertAiQuota(who.learner));
       log('ai.call', { route: 'feedback', ms: Date.now() - started, ok: true });
       return json<FeedbackResponse>(result);
     } catch (err) {

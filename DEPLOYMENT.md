@@ -129,6 +129,8 @@ cd .. && git checkout "$(cat ../seyyahname-previous-commit)"     # keep the code
 
 ## 7. Backups
 
+- **Several learners:** the owner's files are in `DATA_DIR` itself; each learner added under Archive → Learners has the same files in `DATA_DIR/learners/<id>/` (with their own `backups/`), and `DATA_DIR/learners.json` lists them with hashed PINs. Download backup and Restore work on the signed-in learner's files only, so an off-server copy of everyone means copying the whole `DATA_DIR`.
+
 - **Automatic:** before the first save of each day, the three main files and `sessions/` are copied to `DATA_DIR/backups/YYYY-MM-DD/`; the last 14 copies are kept. They sit on the same disk as the data, so they do not survive a lost disk or a deleted folder.
 - **Off the server:** in the app, **Archive → Download backup** (`GET /api/backup`, signed in) downloads every coach file (`profile.json`, `vocabulary.md`, `error_ledger.md`, `sessions/*.md`) as one `.zip`. Download it regularly, for example weekly, and keep it somewhere other than the server.
 - **Restore in the app:** Archive → Restore a backup lists the daily copies on the server (the start of each of the last 14 days). Pick one and confirm: `profile.json`, `vocabulary.md` and `error_ledger.md` are replaced (session logs stay), other open devices reload, and the replaced files are kept as "Before the restore at <time>" (`DATA_DIR/backups/before-restore-YYYYMMDDTHHMMSS/`, the last 5 restores). Restoring the newest of those undoes the restore. Each restore also takes the day's automatic copy first, if there is none yet.

@@ -4,8 +4,9 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { CSRF_HEADER, CSRF_VALUE, type ApiErrorBody } from '../api-contract.ts';
 import { readJsonObject } from './body.ts';
 import { MIN_SECRET_LENGTH, configProblem, env } from './env.ts';
-import { aiBusyMessage, aiQuota } from './rate-limit.ts';
-import { SESSION_COOKIE, verifySessionToken } from './session.ts';
+import { aiBusyMessage, aiQuota, aiShare } from './rate-limit.ts';
+import { OWNER_ID, countLearnersSync, learnerDir } from './learners.ts';
+import { SESSION_COOKIE, verifySessionToken, type Session } from './session.ts';
 import { createStorage, type Storage } from './storage.ts';
 
 export const NO_STORE = { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' };
@@ -28,9 +29,16 @@ export class HttpError extends Error {
 }
 
 /** Counts one Gemini call against the cost brake, or throws 429 with Retry-After. */
-export function assertAiQuota() {
+export function assertAiQuota(learner: string = OWNER_ID) {
+  // With more than one learner, each may use at most half of the daily limit, so one cannot spend everyone's.
+  const shared = countLearnersSync() > 0;
+  if (shared) {
+    const mine = aiShare.wait(learner, Math.ceil(env.aiDailyLimit / 2));
+    if (mine > 0) throw new HttpError(aiBusyMessage(mine), 429, {}, { 'Retry-After': String(Math.ceil(mine / 1000)) });
+  }
   const wait = aiQuota.take();
   if (wait > 0) throw new HttpError(aiBusyMessage(wait), 429, {}, { 'Retry-After': String(Math.ceil(wait / 1000)) });
+  if (shared) aiShare.record(learner);
 }
 
 /** Mutating requests must carry the app's header (a cross-site request cannot set it without CORS). */
@@ -72,9 +80,19 @@ export async function isAuthenticated(req: NextRequest) {
   return verifySessionToken(req.cookies.get(SESSION_COOKIE)?.value);
 }
 
-export async function assertAuthenticated(req: NextRequest) {
+/** The signed-in learner's session; every route reads and writes that learner's files only. */
+export async function assertAuthenticated(req: NextRequest): Promise<Session> {
   assertConfigured();
-  if (!(await isAuthenticated(req))) throw new HttpError('Session expired.', 401, { locked: true });
+  const session = await isAuthenticated(req);
+  if (!session) throw new HttpError('Session expired.', 401, { locked: true });
+  return session;
+}
+
+/** Managing learners is for the owner (the APP_SECRET_PIN account). */
+export async function assertOwner(req: NextRequest): Promise<Session> {
+  const session = await assertAuthenticated(req);
+  if (!session.owner) throw new HttpError('Only the owner can manage learners.', 403);
+  return session;
 }
 
 /**
@@ -100,12 +118,19 @@ export async function handle(fn: () => Promise<Response>): Promise<Response> {
   }
 }
 
-/** One storage per data folder, shared by the routes and kept across hot reloads in development. */
-const g = globalThis as typeof globalThis & { __seyyahnameStorage?: Storage };
-export function storage(): Storage {
-  const dir = env.dataDir;
-  if (!g.__seyyahnameStorage || g.__seyyahnameStorage.dir !== dir) g.__seyyahnameStorage = createStorage(dir);
-  return g.__seyyahnameStorage;
+/** One storage per data folder (one folder per learner), shared by the routes and kept across hot reloads in development. */
+const g = globalThis as typeof globalThis & { __seyyahnameStorages?: Map<string, Storage> };
+export function storage(learner: string = OWNER_ID): Storage {
+  const dir = learnerDir(learner);
+  const all = (g.__seyyahnameStorages ??= new Map());
+  let s = all.get(dir);
+  if (!s) all.set(dir, (s = createStorage(dir)));
+  return s;
+}
+
+/** Forgets a removed learner's storage, so a folder that is gone is not reported as "files disappeared". */
+export function dropStorage(learner: string) {
+  g.__seyyahnameStorages?.delete(learnerDir(learner));
 }
 
 /** HTTPS as seen by the visitor (directly, or reported by the hosting panel's proxy). */

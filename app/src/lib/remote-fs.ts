@@ -19,7 +19,7 @@ export class ApiError extends Error {
 }
 
 /** Calls an app/api route. Bodies are JSON; the custom header blocks cross-site requests. */
-export async function request<T>(path: string, init: { method?: 'GET' | 'POST' | 'PUT' | 'DELETE'; body?: unknown; signal?: AbortSignal } = {}): Promise<T> {
+export async function request<T>(path: string, init: { method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; body?: unknown; signal?: AbortSignal } = {}): Promise<T> {
   const method = init.method ?? (init.body === undefined ? 'GET' : 'POST');
   const res = await fetch(path, {
     method,

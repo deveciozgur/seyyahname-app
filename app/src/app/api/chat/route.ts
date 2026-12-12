@@ -14,15 +14,15 @@ export const maxDuration = 180;
 
 export function POST(req: NextRequest) {
   return handle(async () => {
-    await assertAuthenticated(req);
+    const who = await assertAuthenticated(req);
     assertSameApp(req);
     if (!env.geminiKey) throw new HttpError('The AI coach is offline: add GEMINI_API_KEY on the server.', 503);
     const body = await readJson<ChatRequest>(req, 512 * 1024);
     const contents = chatContents(body.messages);
     if (!contents.length || contents[contents.length - 1].role !== 'user') throw new HttpError('The conversation must end with a learner message.', 400);
-    assertAiQuota();
+    assertAiQuota(who.learner);
     const learnerState = typeof body.context === 'string' ? body.context.slice(0, 8000) : '{}';
-    const system = chatInstruction(await storage().readProfile(), learnerState);
+    const system = chatInstruction(await storage(who.learner).readProfile(), learnerState);
 
     const upstream = new AbortController();
     req.signal.addEventListener('abort', () => upstream.abort(), { once: true });

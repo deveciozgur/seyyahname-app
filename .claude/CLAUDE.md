@@ -41,6 +41,13 @@ here instead; this file is read by Claude Code only.
   `GEMINI_BASE_URL`, `COACH_RULES_FILE`, `TRUST_PROXY`, `AI_DAILY_LIMIT`, `UNLOCK_DIGIT_BOXES`, `APP_TZ`, `PORT`, and `SITE_URL` (read at runtime; defaults to
   `https://app.seyyahname.com` in production). See `app/.env.example`; never commit a real `.env`.
 
+## Learners
+
+- The owner is the `APP_SECRET_PIN` account; its files are in `DATA_DIR` itself. Added learners live in
+  `DATA_DIR/learners/<id>/` and are listed in `DATA_DIR/learners.json` (`app/src/lib/server/learners.ts`).
+- Every route takes the learner from `assertAuthenticated(req)` and passes it to `storage(who.learner)` and
+  `assertAiQuota(who.learner)`: a new route must do the same, never call `storage()` bare for learner data.
+
 ## Local development
 
 - Copy `app/.env.example` to `app/.env.local` (git-ignored by `.env*`). Use a local `APP_SECRET_PIN`, never the

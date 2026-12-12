@@ -6,7 +6,7 @@ import * as store from '@/lib/core/store';
 import { generateFeedback } from '@/lib/core/feedback';
 import { createMutator } from '@/lib/core/mutator';
 import { readChatEvents } from '@/lib/core/chat-events';
-import { CSRF_HEADER, CSRF_VALUE, type AuthStatus, type ChatMessage, type ChatRequest, type FeedbackRequest, type FeedbackResponse, type VerifyResponse } from '@/lib/api-contract';
+import { CSRF_HEADER, CSRF_VALUE, type AuthStatus, type ChatMessage, type ChatRequest, type FeedbackRequest, type FeedbackResponse, type LearnerSummary, type LearnersResponse, type VerifyResponse } from '@/lib/api-contract';
 import { ApiError, LOCKED_EVENT, RemoteFS, request } from '@/lib/remote-fs';
 import { verifyPin } from '@/lib/auth-client';
 import type { ActivityInput, FeedbackInput, VocabInput } from '@/lib/core/types';
@@ -65,6 +65,12 @@ export const api = {
   async signOutEverywhere() {
     await request<VerifyResponse>('/api/auth?all=1', { method: 'DELETE' });
   },
+
+  // The owner's list of learners (Archive → Learners); the server refuses these for anyone else.
+  learners: () => request<LearnersResponse>('/api/learners'),
+  addLearner: (learner: { name: string; pin: string }) => request<LearnerSummary>('/api/learners', { body: learner }),
+  updateLearner: (patch: { id: string; name?: string; pin?: string }) => request<LearnerSummary>('/api/learners', { method: 'PATCH', body: patch }),
+  removeLearner: (id: string) => request<LearnersResponse>('/api/learners', { method: 'DELETE', body: { id } }),
 
   /** Daily backups on the server that can be restored, newest first. */
   backups: () => request<{ backups: { id: string; savedAt: string }[] }>('/api/restore').then((r) => r.backups),

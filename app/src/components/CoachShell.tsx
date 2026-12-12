@@ -11,7 +11,7 @@ import { MotionConfig, motion, AnimatePresence } from 'motion/react';
 import { IconContext, WarningCircle, SignOut, Sun, Moon, Notebook, ChatsCircle, Monitor, Vault as VaultIcon, Archive, Path, TrendUp } from '@phosphor-icons/react';
 import { LOCKED_EVENT, api, refreshOnFocus } from '@/api';
 import { useTheme } from '@/lib/theme/ThemeProvider';
-import { clearLearnerText, type OnSaved, type Saved } from '@/lib/useActivity';
+import { clearLearnerText, readStored, writeStored, type OnSaved, type Saved } from '@/lib/useActivity';
 import type { Profile } from '@/lib/core/types';
 import { getBand, type Scenario, type SubBand } from '@/lib/core/curriculum';
 import LearnerSheet from '@/components/Sidebar';
@@ -32,6 +32,8 @@ type CoachContextValue = {
   profile: Profile;
   refreshKey: number;
   llm: boolean;
+  /** Who is signed in: the owner (the APP_SECRET_PIN account) manages the learners; `name` is empty for the owner. */
+  account: { owner: boolean; name: string };
   wide: boolean;
   /** Changes when "See the new band" should reset the roadmap to the new band. */
   roadmapKey: number;
@@ -286,6 +288,7 @@ function Frame({ children }: { children: React.ReactNode }) {
   const chat = useChatActions();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [llm, setLlm] = useState(false);
+  const [account, setAccount] = useState({ owner: false, name: '' });
   const [error, setError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [roadmapKey, setRoadmapKey] = useState(0);
@@ -303,7 +306,16 @@ function Frame({ children }: { children: React.ReactNode }) {
     Promise.all([api.authStatus(), api.profile()])
       .then(([status, p]) => {
         if (!alive) return;
+        // Another learner used this browser last (their session ran out without Lock): their chat and drafts go
+        // before anything is shown. A browser from before there were several learners was the owner's.
+        if (readStored('coach.learner', 'owner') !== status.learner) {
+          clearLearnerText();
+          writeStored('coach.learner', status.learner);
+          window.location.reload();
+          return;
+        }
         setLlm(status.ai);
+        setAccount({ owner: status.owner, name: status.name });
         setProfile(p);
       })
       .catch((e) => alive && !e.locked && setError(e.message));
@@ -354,7 +366,7 @@ function Frame({ children }: { children: React.ReactNode }) {
   );
 
   // The views render only once the profile has loaded (the skeleton shows until then).
-  const value = useMemo<CoachContextValue>(() => ({ profile: profile as Profile, refreshKey, llm, wide, roadmapKey, onActivitySaved, rehearse }), [profile, refreshKey, llm, wide, roadmapKey, onActivitySaved, rehearse]);
+  const value = useMemo<CoachContextValue>(() => ({ profile: profile as Profile, refreshKey, llm, account, wide, roadmapKey, onActivitySaved, rehearse }), [profile, refreshKey, llm, account, wide, roadmapKey, onActivitySaved, rehearse]);
 
   return (
     <MotionConfig reducedMotion="user">

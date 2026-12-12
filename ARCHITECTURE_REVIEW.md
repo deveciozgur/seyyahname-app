@@ -16,7 +16,9 @@ Hostinger's last hop is shared still has to be read from the live log), TEST-1 (
 ARCH-2 is done: the browser sends the last 24 turns, and a reply can offer words and patterns that the learner saves
 with a button (`chat-save.ts`); whether Gemini writes the block reliably still has to be seen in live use.
 ARCH-3 is done without a format change: the key form is derived from each row's Error and Correct cells
-(`pattern-key.ts`), not stored. Open: ARCH-1.
+(`pattern-key.ts`), not stored. ARCH-1 stage 1 is done (a learner dimension: `learners.ts`, `sub` in the JWT,
+`DATA_DIR/learners/<id>/`, a per-learner share of the AI limit). Open: ARCH-1 (b)-(d): the server still trusts the
+client's scores, and the records are still whole Markdown files.
 
 ## Snapshot
 

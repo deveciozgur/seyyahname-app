@@ -15,6 +15,7 @@ The repository holds the web app (`app/`), the marketing page for seyyahname.com
 - **Error ledger:** recurring patterns are tracked and resolve after correct use in three sessions in a row.
 - **Motivation:** XP, streaks, a confidence index, milestones, a low-effort mode after repeated struggles, and a daily summary.
 - **Private by default:** a PIN lock screen with a signed session cookie; learner data is stored as plain files on the server.
+- **Several learners:** the owner adds learners in the app; each has a PIN and a data folder of their own.
 - **Interface:** dark and light themes, in English.
 
 ## Tech Stack

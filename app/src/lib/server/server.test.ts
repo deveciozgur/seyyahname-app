@@ -165,12 +165,12 @@ test('session tokens verify, expire and reject tampering', async () => {
   process.env.APP_SESSION_SECRET = 'secret';
   const { token, maxAge } = await createSessionToken();
   assert.equal(maxAge, 7 * 86400);
-  assert.equal(await verifySessionToken(token), true);
-  assert.equal(await verifySessionToken(`${token.slice(0, -2)}xx`), false);
-  const old = await createSessionToken(Date.now() - 8 * 86400 * 1000);
-  assert.equal(await verifySessionToken(old.token), false);
+  assert.equal((await verifySessionToken(token)) !== null, true);
+  assert.equal(await verifySessionToken(`${token.slice(0, -2)}xx`), null);
+  const old = await createSessionToken(undefined, Date.now() - 8 * 86400 * 1000);
+  assert.equal((await verifySessionToken(old.token)) !== null, false);
   process.env.APP_SECRET_PIN = 'changed';
-  assert.equal(await verifySessionToken(token), false, 'a new PIN signs everyone out');
+  assert.equal((await verifySessionToken(token)) !== null, false, 'a new PIN signs everyone out');
 });
 
 test('pin limiter locks an address after 5 failures and everyone after 30', () => {
@@ -416,13 +416,13 @@ test('sign-out-everywhere fails closed when its cut-off file is damaged', async 
   });
   Object.assign(process.env, { APP_SECRET_PIN: 'pin-1234', APP_SESSION_SECRET: 'secret', DATA_DIR: dir });
   t.mock.method(console, 'error', () => {});
-  const { token } = await createSessionToken(Date.now() - 5000);
-  assert.equal(await verifySessionToken(token), true, 'no cut-off file: nothing is revoked');
+  const { token } = await createSessionToken(undefined, Date.now() - 5000);
+  assert.equal((await verifySessionToken(token)) !== null, true, 'no cut-off file: nothing is revoked');
   await revokeAllTokens();
-  assert.equal(await verifySessionToken(token), false);
+  assert.equal((await verifySessionToken(token)) !== null, false);
   assert.deepEqual((await fs.readdir(dir)).filter((f) => f.endsWith('.tmp')), [], 'no temporary file is left');
-  const fresh = await createSessionToken(Date.now() + 2000);
-  assert.equal(await verifySessionToken(fresh.token), true);
+  const fresh = await createSessionToken(undefined, Date.now() + 2000);
+  assert.equal((await verifySessionToken(fresh.token)) !== null, true);
   await fs.writeFile(path.join(dir, '.sessions-valid-after'), '');
-  assert.equal(await verifySessionToken(fresh.token), false, 'a damaged file signs everyone out instead of reviving old tokens');
+  assert.equal((await verifySessionToken(fresh.token)) !== null, false, 'a damaged file signs everyone out instead of reviving old tokens');
 });

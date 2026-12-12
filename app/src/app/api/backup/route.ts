@@ -11,8 +11,8 @@ export const dynamic = 'force-dynamic';
 
 export function GET(req: NextRequest) {
   return handle(async () => {
-    await assertAuthenticated(req);
-    const { files } = await storage().exportFiles();
+    const who = await assertAuthenticated(req);
+    const { files } = await storage(who.learner).exportFiles();
     const day = serverDay();
     const zip = createZip(files.map((f) => ({ name: `seyyahname-${day}/${f.name}`, content: f.content })));
     log('backup.download', { files: files.length, bytes: zip.length });

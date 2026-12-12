@@ -13,8 +13,11 @@ export const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 export type ApiErrorBody = { error: string; locked?: boolean; version?: number };
 
 // GET /api/auth · POST /api/auth {pin} · DELETE /api/auth
-/** ai, model and version are filled in only for a signed-in request (empty otherwise). */
-export type AuthStatus = { authenticated: boolean; ai: boolean; model: string; version: string };
+/**
+ * ai, model, version and the learner are filled in only for a signed-in request (empty otherwise). `learner` is the
+ * signed-in learner's id ('owner' for the APP_SECRET_PIN account) and `name` their name (empty for the owner).
+ */
+export type AuthStatus = { authenticated: boolean; ai: boolean; model: string; version: string; learner: string; owner: boolean; name: string };
 export type VerifyRequest = { pin: string };
 export type VerifyResponse = { authenticated: boolean };
 
@@ -23,6 +26,11 @@ export type StatePayload = { version: number; files: Record<StateFile, string>; 
 export type SessionPayload = { date: string; content: string };
 export type SaveRequest = { version: number; files: Record<string, string> };
 export type SaveResponse = { version: number; saved: string[] };
+
+// GET /api/learners · POST {name, pin} · PATCH {id, name?, pin?} · DELETE {id}   (owner only)
+export type LearnerSummary = { id: string; name: string; createdAt: string };
+export type LearnersResponse = { learners: LearnerSummary[]; max: number; minPinLength: number };
+export type LearnerRequest = { id?: string; name?: string; pin?: string };
 
 // POST /api/feedback
 export type FeedbackRequest = { prompt: string; schema?: Record<string, unknown> };

@@ -6,6 +6,10 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { SignJWT, jwtVerify } from 'jose';
 import { env } from './env.ts';
+import { OWNER_ID, getLearner } from './learners.ts';
+
+/** Who a session belongs to. `name` is empty for the owner. */
+export type Session = { learner: string; owner: boolean; name: string };
 
 export const SESSION_COOKIE = 'seyyahname_session';
 const ISSUER = 'seyyahname';
@@ -51,19 +55,22 @@ export async function revokeAllTokens(now = Date.now()): Promise<number> {
   return cutoff * 1000;
 }
 
-async function verify(token: string | undefined | null, scope: 'coach' | 'device'): Promise<boolean> {
-  if (!token || !env.pin) return false;
+/** The token's claims when it is genuine, of this scope and not signed out everywhere; null otherwise. */
+async function verify(token: string | undefined | null, scope: 'coach' | 'device') {
+  if (!token || !env.pin) return null;
   try {
     const { payload } = await jwtVerify(token, key(), { issuer: ISSUER, algorithms: ['HS256'] });
-    return payload.scope === scope && (payload.iat ?? 0) >= (await validAfter());
+    return payload.scope === scope && (payload.iat ?? 0) >= (await validAfter()) ? payload : null;
   } catch {
-    return false;
+    return null;
   }
 }
 
-export async function createSessionToken(now = Date.now()): Promise<{ token: string; maxAge: number }> {
+/** A session for one learner: `sub` is the learner id (lib/server/learners.ts). */
+export async function createSessionToken(learner: string = OWNER_ID, now = Date.now()): Promise<{ token: string; maxAge: number }> {
   const maxAge = Math.round(env.sessionDays * 86400);
   const token = await new SignJWT({ scope: 'coach' })
+    .setSubject(learner)
     .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
     .setIssuer(ISSUER)
     .setIssuedAt(Math.floor(now / 1000))
@@ -72,7 +79,20 @@ export async function createSessionToken(now = Date.now()): Promise<{ token: str
   return { token, maxAge };
 }
 
-export const verifySessionToken = (token: string | undefined | null) => verify(token, 'coach');
+/**
+ * Whose session this cookie is, or null. A token without a subject was issued before there were several learners
+ * and is the owner's. An added learner must still be on the list, and the token must be newer than their last
+ * PIN reset or "sign out other devices".
+ */
+export async function verifySessionToken(token: string | undefined | null): Promise<Session | null> {
+  const payload = await verify(token, 'coach');
+  if (!payload) return null;
+  const id = payload.sub ?? OWNER_ID;
+  if (id === OWNER_ID) return { learner: OWNER_ID, owner: true, name: '' };
+  const learner = await getLearner(id);
+  if (!learner || (payload.iat ?? 0) < (learner.validAfter ?? 0)) return null;
+  return { learner: learner.id, owner: false, name: learner.name };
+}
 
 /**
  * Trusted device: a long-lived cookie, sent only to /api/auth, that a browser receives after a correct PIN.
@@ -94,7 +114,7 @@ export async function createDeviceToken(now = Date.now()): Promise<{ token: stri
   return { token, maxAge };
 }
 
-export const verifyDeviceToken = (token: string | undefined | null) => verify(token, 'device');
+export const verifyDeviceToken = async (token: string | undefined | null) => (await verify(token, 'device')) !== null;
 
 /** Cookie attributes: Secure in production and behind HTTPS (plain-HTTP development keeps working). */
 export function cookieOptions(secure: boolean, maxAge: number, path = '/') {

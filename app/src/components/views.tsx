@@ -12,6 +12,7 @@ const Studio = dynamic(() => import('@/components/Studio'));
 const Roadmap = dynamic(() => import('@/components/Roadmap'));
 const Vault = dynamic(() => import('@/components/Vault'));
 const SessionsView = dynamic(() => import('@/components/SessionsView'));
+const Learners = dynamic(() => import('@/components/Learners'));
 
 export function StudioView() {
   const { profile, onActivitySaved, refreshKey } = useCoach();
@@ -29,8 +30,14 @@ export function VaultView() {
 }
 
 export function ArchiveView() {
-  const { refreshKey } = useCoach();
-  return <SessionsView refreshKey={refreshKey} />;
+  const { refreshKey, account } = useCoach();
+  return (
+    <div className="space-y-10">
+      <SessionsView refreshKey={refreshKey} />
+      {account.owner && <Learners />}
+      {account.name && <p className="text-[13px] text-ink-3">Signed in as {account.name}.</p>}
+    </div>
+  );
 }
 
 /** The chat as a page on smaller screens (wide screens show it in the right column instead). */

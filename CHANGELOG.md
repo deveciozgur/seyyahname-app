@@ -4,6 +4,18 @@ Notable changes to Seyyahname. Newest first; dates are YYYY-MM-DD.
 
 ## 2026-12-12
 
+### Learners
+- Several learners on one server (ARCH-1, stage 1). The owner (the `APP_SECRET_PIN` account) adds learners under
+  Archive → Learners; each signs in on the lock screen with a PIN of their own and gets their own profile, vault,
+  ledger, sessions and backups in `DATA_DIR/learners/<id>/`. The owner's files stay in `DATA_DIR` itself, and no
+  environment variable changes.
+- The list is `DATA_DIR/learners.json` with scrypt-hashed PINs. A new PIN or a removal ends that learner's sessions;
+  a removed learner's files are kept in `learners/.removed-<id>-<time>/`.
+- The session JWT carries the learner as `sub` (a token without one is the owner's, so nobody is signed out by the
+  update). "Sign out other devices" ends an added learner's own sessions; on the owner's account it ends everyone's.
+- AI limit: once learners are added, one learner may use at most half of `AI_DAILY_LIMIT` in 24 hours.
+- A browser that another learner used last drops that learner's chat and drafts before showing anything.
+
 ### Coach chat
 - "Save to vault" (ARCH-2): when a chat reply teaches a word or polishes a slip, the coach ends it with a hidden
   `save` block and the chat shows the words and patterns under the reply with a Save button. Pressing it writes new

@@ -9,16 +9,16 @@ export const dynamic = 'force-dynamic';
 
 export function GET(req: NextRequest) {
   return handle(async () => {
-    await assertAuthenticated(req);
-    return json({ backups: await storage().listBackups() });
+    const who = await assertAuthenticated(req);
+    return json({ backups: await storage(who.learner).listBackups() });
   });
 }
 
 export function POST(req: NextRequest) {
   return handle(async () => {
-    await assertAuthenticated(req);
+    const who = await assertAuthenticated(req);
     assertSameApp(req);
     const body = await readJson<{ id?: unknown }>(req, 1024);
-    return json<SaveResponse>(await storage().restoreBackup(body.id));
+    return json<SaveResponse>(await storage(who.learner).restoreBackup(body.id));
   });
 }

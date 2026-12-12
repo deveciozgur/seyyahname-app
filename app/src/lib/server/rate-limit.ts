@@ -26,7 +26,7 @@ let warned = false;
  * through a temp file. A missing data folder or an unreadable file never blocks a request: the limiter then runs on
  * its in-memory copy, and the problem is logged once.
  */
-export function filePersist<T>(section: 'pin' | 'ai', file: () => string = () => path.join(env.dataDir, LIMITS_FILE)): Persist<T> {
+export function filePersist<T>(section: 'pin' | 'ai' | 'aiLearners', file: () => string = () => path.join(env.dataDir, LIMITS_FILE)): Persist<T> {
   const readAll = (): Record<string, unknown> => {
     try {
       const data = JSON.parse(fs.readFileSync(file(), 'utf8'));
@@ -167,8 +167,40 @@ export function createAiQuota(perDay: () => number = () => env.aiDailyLimit, now
   };
 }
 
-const q = globalThis as typeof globalThis & { __seyyahnameAiQuota?: ReturnType<typeof createAiQuota> };
+/**
+ * Each learner's own Gemini calls in the last 24 hours, used only when the owner added learners: one learner may
+ * use a share of the daily limit (half, see assertAiQuota), so the others always have calls left.
+ */
+export function createAiShare(now: () => number = Date.now, persist?: Persist<Record<string, number[]>>) {
+  let calls: Record<string, number[]> = {};
+  const fresh = () => {
+    const stored = persist?.load();
+    if (stored && typeof stored === 'object' && !Array.isArray(stored)) calls = Object.fromEntries(Object.entries(stored).map(([id, v]) => [id, stamps(v)]));
+    const t = now();
+    for (const id of Object.keys(calls)) {
+      calls[id] = calls[id].filter((x) => x > t - DAY);
+      if (!calls[id].length) delete calls[id];
+    }
+    return t;
+  };
+  return {
+    /** 0 when this learner may make another call, else the ms until one of their calls is a day old. */
+    wait(learner: string, limit: number): number {
+      const t = fresh();
+      const mine = calls[learner] ?? [];
+      return mine.length >= limit ? mine[mine.length - limit] + DAY - t : 0;
+    },
+    record(learner: string) {
+      const t = fresh();
+      (calls[learner] ??= []).push(t);
+      persist?.save(calls);
+    },
+  };
+}
+
+const q = globalThis as typeof globalThis & { __seyyahnameAiQuota?: ReturnType<typeof createAiQuota>; __seyyahnameAiShare?: ReturnType<typeof createAiShare> };
 export const aiQuota = (q.__seyyahnameAiQuota ??= createAiQuota(undefined, undefined, filePersist('ai')));
+export const aiShare = (q.__seyyahnameAiShare ??= createAiShare(undefined, filePersist('aiLearners')));
 
 export function aiBusyMessage(ms: number) {
   if (ms <= MINUTE) return `The AI coach needs a short break. Try again in ${Math.max(1, Math.ceil(ms / 1000))} seconds.`;
