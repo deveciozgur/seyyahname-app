@@ -5,7 +5,12 @@ import { motion } from 'motion/react';
 import { ArrowLeft, CheckCircle, Circle, CircleHalf, Lock, PenNib, Microphone, ChatsCircle, Plus, Check, Warning, Path } from '@phosphor-icons/react';
 import { api } from '@/api';
 import { BANDS, bandLevel } from '@/lib/cefr-data';
-import { bandStatus, curriculum, getBand, practiceTask, type SubBand } from '@/lib/core/curriculum';
+import { bandStatus, curriculum, getBand, practiceTask, type LexItem, type Scenario, type SubBand } from '@/lib/core/curriculum';
+import type { ModuleProps, OnSaved } from '@/lib/useActivity';
+import type { Profile } from '@/lib/core/types';
+
+type PracticeKind = 'scenario' | 'grammar';
+type PracticeSkill = 'writing' | 'speaking';
 import { shieldOn } from '@/lib/core/motivation';
 import { Button, LevelBadge, Panel, Skeleton } from './ui';
 import dynamic from 'next/dynamic';
@@ -16,19 +21,19 @@ const WritingModule = dynamic(() => import('./WritingModule'), { loading });
 const SpeakingModule = dynamic(() => import('./SpeakingModule'), { loading });
 
 const ease = [0.16, 1, 0.3, 1] as const;
-const SCENARIO_LABELS = { 'role-play': 'Role-play', daily: 'Daily life', interview: 'Interview', professional: 'Work' };
-const PRACTICE_SKILLS = { speaking: 'Speaking', writing: 'Writing' };
+const SCENARIO_LABELS: Record<string, string> = { 'role-play': 'Role-play', daily: 'Daily life', interview: 'Interview', professional: 'Work' };
+const PRACTICE_SKILLS: Record<string, string> = { speaking: 'Speaking', writing: 'Writing' };
 
-type Practice = { task: NonNullable<ReturnType<typeof practiceTask>>; skill: 'writing' | 'speaking' };
+type Practice = { task: NonNullable<ReturnType<typeof practiceTask>>; skill: PracticeSkill };
 
 /** Where a sub-band stands relative to the learner's active curriculum band. */
 const bandState = (id: string, active: string) => {
   const d = BANDS.indexOf(id) - BANDS.indexOf(active);
   return d < 0 ? 'done' : d === 0 ? 'active' : 'locked';
 };
-const STATE_LABELS = { done: 'Completed', active: 'Active band', locked: 'Up next' };
+const STATE_LABELS: Record<string, string> = { done: 'Completed', active: 'Active band', locked: 'Up next' };
 
-function Tree({ active, selected, onSelect, profile }) {
+function Tree({ active, selected, onSelect, profile }: { active: string; selected: string; onSelect: (band: string) => void; profile: Profile }) {
   return (
     <ol className="space-y-4" aria-label="A1 → C2 roadmap">
       {curriculum.levels.map((lvl) => (
@@ -69,7 +74,7 @@ function Tree({ active, selected, onSelect, profile }) {
   );
 }
 
-function Section({ title, children }) {
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="space-y-2.5 border-t border-line pt-5">
       <h3 className="text-[12px] font-semibold tracking-[0.06em] text-ink-3 uppercase">{title}</h3>
@@ -78,9 +83,25 @@ function Section({ title, children }) {
   );
 }
 
-function Detail({ band, state, profile, vault, onPractice, onRehearse, onAddWords }) {
+function Detail({
+  band,
+  state,
+  profile,
+  vault,
+  onPractice,
+  onRehearse,
+  onAddWords,
+}: {
+  band: SubBand;
+  state: string;
+  profile: Profile;
+  vault: Set<string>;
+  onPractice: (kind: PracticeKind, id: string, skill: PracticeSkill) => void;
+  onRehearse: (band: SubBand, scenario: Scenario) => void;
+  onAddWords: (items: LexItem[]) => void;
+}) {
   const status = bandStatus(profile, band.id);
-  const missing = (items) => items.filter((it) => !vault.has(it.word.toLowerCase()));
+  const missing = (items: LexItem[]) => items.filter((it) => !vault.has(it.word.toLowerCase()));
   return (
     <motion.div key={band.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35, ease }} className="space-y-5">
       <div className="space-y-1.5">
@@ -215,7 +236,7 @@ function Detail({ band, state, profile, vault, onPractice, onRehearse, onAddWord
 }
 
 /** Curriculum & Roadmap: the A1.1-C2.2 curriculum tree, Can-Do status and focused practice. */
-export default function Roadmap({ profile, onActivitySaved, onRehearse, refreshKey }) {
+export default function Roadmap({ profile, onActivitySaved, onRehearse, refreshKey }: { profile: Profile; onActivitySaved: OnSaved; onRehearse: (band: SubBand, scenario: Scenario) => void; refreshKey: number }) {
   const active = profile.curriculum?.band ?? profile.sub_band ?? 'A1.1';
   const [selected, setSelected] = useState(active);
   const [practice, setPractice] = useState<Practice | null>(null);
@@ -238,13 +259,13 @@ export default function Roadmap({ profile, onActivitySaved, onRehearse, refreshK
     return { mastered: all.filter((c) => c.mastered).length, total: all.length };
   }, [profile]);
 
-  function startPractice(kind, id, skill) {
+  function startPractice(kind: PracticeKind, id: string, skill: PracticeSkill) {
     const task = practiceTask(band.id, kind, id, skill);
     if (task) setPractice({ task, skill });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
-  async function addWords(items) {
+  async function addWords(items: LexItem[]) {
     const level = bandLevel(band.id);
     try {
       await api.addVocabulary(items.map((it) => ({ word: it.word, meaning: it.meaning, cefr: level, example: it.example })));
@@ -256,7 +277,8 @@ export default function Roadmap({ profile, onActivitySaved, onRehearse, refreshK
   }
 
   if (practice) {
-    const Module = practice.skill === 'writing' ? WritingModule : SpeakingModule;
+    // The practice task carries both skills' fields (word and time targets), so either module can run it.
+    const Module = (practice.skill === 'writing' ? WritingModule : SpeakingModule) as React.ComponentType<ModuleProps<Practice['task']>>;
     return (
       <div className="space-y-4">
         <button onClick={() => setPractice(null)} className="inline-flex items-center gap-1.5 text-[13px] text-ink-3 hover:text-ink">

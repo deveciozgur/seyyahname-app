@@ -10,17 +10,21 @@ import { vaultStats } from '@/lib/vault';
 import { fnLabel, skillLabel } from '@/lib/labels';
 import { SKILL_ICONS } from './ui';
 import { slotsFilled } from './momentum';
+import type { Diagnostic as DiagnosticData, FnName, Profile } from '@/lib/core/types';
+
+type VaultStats = { total: number; due: number; mastered: number; confidence: number | null };
 
 export { SKILL_ICONS };
 
 const ease = [0.16, 1, 0.3, 1] as const;
-const stageDone = (s) => (typeof s === 'object' && s ? s.status : s) === 'completed';
-const FN_SHORT = { transactional: 'T', interactional: 'I', evaluative: 'E' };
+/** A placement stage is an object with a status; a hand-edited profile may hold the status alone. */
+export const stageDone = (s: unknown) => (typeof s === 'object' && s ? (s as { status?: string }).status : s) === 'completed';
+const FN_SHORT: Record<string, string> = { transactional: 'T', interactional: 'I', evaluative: 'E' };
 
 /** The three function slots (T, I, E) a skill needs for its next sub-band. */
-export function FunctionSlots({ profile, skill, size = 'sm' }) {
+export function FunctionSlots({ profile, skill, size = 'sm' }: { profile: Profile; skill: string; size?: 'sm' | 'md' }) {
   const band = profile.skill_bands[skill];
-  const prog = profile.progress?.[skill]?.[band] ?? {};
+  const prog: Partial<Record<FnName, string | null>> = profile.progress?.[skill]?.[band] ?? {};
   return (
     <span className="inline-flex gap-1" aria-label={`${FUNCTIONS.filter((f) => prog[f]).length} of 3 function tasks done for ${nextBand(band)}`}>
       {FUNCTIONS.map((f) => (
@@ -37,8 +41,8 @@ export function FunctionSlots({ profile, skill, size = 'sm' }) {
 }
 
 /** Words due now and the Vault Confidence Index (see lib/vault.ts). */
-function useVault(refreshKey) {
-  const [stats, setStats] = useState<{ total: number; due: number; mastered: number; confidence: number | null } | null>(null);
+function useVault(refreshKey: number) {
+  const [stats, setStats] = useState<VaultStats | null>(null);
   useEffect(() => {
     api
       .vocabulary()
@@ -49,7 +53,7 @@ function useVault(refreshKey) {
 }
 
 /** Concept C proficiency card: sheen band numeral, A1-C2 ladder, next sub-band goal and step count. */
-function LevelCard({ profile, compact = false }) {
+function LevelCard({ profile, compact = false }: { profile: Profile; compact?: boolean }) {
   const band = profile.sub_band;
   const level = bandLevel(band);
   const next = nextBand(band);
@@ -91,7 +95,7 @@ function LevelCard({ profile, compact = false }) {
 }
 
 /** Hairline 2-column stat grid (Concept C "kv"). */
-function StatGrid({ profile, vault, compact = false }) {
+function StatGrid({ profile, vault, compact = false }: { profile: Profile; vault: VaultStats | null; compact?: boolean }) {
   const g = profile.gamification ?? {};
   const items = [
     { label: 'Streak', value: g.streak_days ?? 0, unit: (g.streak_days ?? 0) === 1 ? 'day' : 'days' },
@@ -126,11 +130,11 @@ function StatGrid({ profile, vault, compact = false }) {
   );
 }
 
-function Eyebrow({ children }) {
+function Eyebrow({ children }: { children: React.ReactNode }) {
   return <div className="px-1.5 pb-2 font-mono text-[12px] tracking-[0.08em] text-ink-3 uppercase">{children}</div>;
 }
 
-function Skills({ profile }) {
+function Skills({ profile }: { profile: Profile }) {
   return (
     <section aria-labelledby="skills-h">
       <Eyebrow>
@@ -161,7 +165,7 @@ function Skills({ profile }) {
   );
 }
 
-function Diagnostic({ diagnostic }) {
+function Diagnostic({ diagnostic }: { diagnostic?: DiagnosticData }) {
   if (!diagnostic || diagnostic.status === 'completed') return null;
   const done = SKILLS.filter((s) => stageDone(diagnostic.stages?.[s])).length;
   return (
@@ -193,7 +197,7 @@ function Diagnostic({ diagnostic }) {
 }
 
 /** Desktop: full-height sidebar (brand, navigation, proficiency, stats, skills). Mobile: the compact top block. */
-export default function LearnerSheet({ profile, refreshKey = 0, nav, header }) {
+export default function LearnerSheet({ profile, refreshKey = 0, nav, header }: { profile: Profile; refreshKey?: number; nav?: React.ReactNode; header?: React.ReactNode }) {
   const vault = useVault(refreshKey);
   const weaknesses = profile.metrics?.weaknesses ?? [];
 

@@ -1,5 +1,6 @@
 import { MORE } from './tasks-more.ts';
 import { TASK_META, THEMED } from './tasks-themes.ts';
+import type { TaskBase } from '../lib/core/types.ts';
 import { FUNCTIONAL } from './tasks-functions.ts';
 import { ADVANCED_WS } from './tasks-advanced-ws.ts';
 import { ADVANCED_RL } from './tasks-advanced-rl.ts';
@@ -230,23 +231,28 @@ export const SPEAKING = {
   B2: [{ id: 's-b2-debate', title: 'Quick Debate', prompt: 'Some people say remote work is better for everyone. Do you agree? Give arguments for both sides, then your opinion.', targetSec: 90, hints: ['On the one hand, …', 'Having said that, …', 'All things considered, …'] }],
 };
 
-export const BANKS = { reading: READING, writing: WRITING, listening: LISTENING, speaking: SPEAKING };
-for (const extraBank of [MORE, THEMED, FUNCTIONAL, ADVANCED_WS, ADVANCED_RL] as Record<string, Record<string, any[]>>[]) {
+/** A task as the bank holds it: the shared fields are typed, each skill's own fields stay open. */
+export type BankTask = TaskBase & { [key: string]: any };
+
+const META: Record<string, Partial<BankTask>> = TASK_META;
+
+export const BANKS: Record<string, Record<string, BankTask[]>> = { reading: READING, writing: WRITING, listening: LISTENING, speaking: SPEAKING };
+for (const extraBank of [MORE, THEMED, FUNCTIONAL, ADVANCED_WS, ADVANCED_RL] as Record<string, Record<string, BankTask[]>>[]) {
   for (const [skill, levels] of Object.entries(extraBank)) {
     for (const [level, extra] of Object.entries(levels)) BANKS[skill][level] = [...(BANKS[skill][level] ?? []), ...extra];
   }
 }
 for (const levels of Object.values(BANKS)) {
-  for (const list of Object.values(levels)) for (const t of list) Object.assign(t, { ...TASK_META[t.id], ...t, theme: t.theme ?? TASK_META[t.id]?.theme ?? 'Daily life' });
+  for (const list of Object.values(levels)) for (const t of list) Object.assign(t, { ...META[t.id], ...t, theme: t.theme ?? META[t.id]?.theme ?? 'Daily life' });
 }
 
 /** Closest available level at or below `level`, so C1/C2 learners still get the hardest tasks. */
-export function tasksFor(skill, level, interests: string[] = []) {
+export function tasksFor(skill: string, level: string, interests: string[] = []): { level: string; tasks: BankTask[] } {
   const bank = BANKS[skill];
   const order = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
   // Tasks in the learner's favorite themes come first.
-  const rank = (t) => (interests.includes(t.theme) ? interests.indexOf(t.theme) : interests.length);
-  const sorted = (list) => [...list].sort((a, b) => rank(a) - rank(b));
+  const rank = (t: BankTask) => (t.theme && interests.includes(t.theme) ? interests.indexOf(t.theme) : interests.length);
+  const sorted = (list: BankTask[]) => [...list].sort((a, b) => rank(a) - rank(b));
   for (let i = order.indexOf(level); i >= 0; i--) if (bank[order[i]]) return { level: order[i], tasks: sorted(bank[order[i]]) };
   return { level: 'A1', tasks: sorted(bank.A1) };
 }

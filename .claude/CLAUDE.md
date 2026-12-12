@@ -32,10 +32,11 @@ here instead; this file is read by Claude Code only.
 - `npm test`: Node's test runner over `src/lib/core/*.test.ts` and `src/lib/server/*.test.ts`, with
   `scripts/test-hooks.mjs` mapping `next/server` for Node. Node cannot resolve the `@/` alias, so route files,
   `proxy.ts` and everything under `src/lib` import with relative `.ts` paths (`routes.test.ts` calls the handlers).
-- `npm run typecheck`: `tsc --noEmit`, then `tsc -p tsconfig.core.json`. `strictNullChecks`, `noUnusedLocals` and
-  `noUnusedParameters` are on and act as the lint gate (there is no ESLint config). `noImplicitAny` is on for
-  `src/lib/core` only (the second run; its tests are left out); components stay loosely typed. Shared shapes
-  (`Profile`, `ActivityInput`, `Feedback`, `Task`) live in `src/lib/core/types.ts`.
+- `npm run typecheck`: `tsc --noEmit`. `strictNullChecks`, `noImplicitAny`, `noUnusedLocals` and
+  `noUnusedParameters` are on and act as the lint gate (there is no ESLint config); `strict` itself stays off.
+  Shared shapes (`Profile`, `ActivityInput`, `Feedback`, `Task`) live in `src/lib/core/types.ts`; the practice
+  modules take `ModuleProps<T>` from `src/lib/useActivity.ts`. A `useState` setter passed to `Segmented` needs its
+  `NoInfer` on `onChange` (already there): do not remove it.
 - Environment: `APP_SECRET_PIN`, `APP_SESSION_SECRET`, `SESSION_DAYS`, `DATA_DIR`, `GEMINI_API_KEY`, `GEMINI_MODEL`,
   `GEMINI_BASE_URL`, `COACH_RULES_FILE`, `TRUST_PROXY`, `AI_DAILY_LIMIT`, `UNLOCK_DIGIT_BOXES`, `APP_TZ`, `PORT`, and `SITE_URL` (read at runtime; defaults to
   `https://app.seyyahname.com` in production). See `app/.env.example`; never commit a real `.env`.

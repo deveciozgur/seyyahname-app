@@ -12,9 +12,12 @@ Notable changes to Seyyahname. Newest first; dates are YYYY-MM-DD.
   columns.
 
 ### Types
-- The core logic (`app/src/lib/core`) is typed and compiled with `noImplicitAny`: `types.ts` exports `Profile`,
-  `ActivityInput`, `Feedback`, `Task` and the vocabulary and ledger row shapes. The API client and the activity hook
-  take `ActivityInput`, so a module that sends an unknown field is a type error. `npm run typecheck` runs both checks.
+- The core logic (`app/src/lib/core`) is typed: `types.ts` exports `Profile`, `ActivityInput`, `Feedback`, `Task` and
+  the vocabulary and ledger row shapes. The API client and the activity hook take `ActivityInput`, so a module that
+  sends an unknown field is a type error.
+- The components, the task bank and the tests are typed too, and `noImplicitAny` is now on for the whole app
+  (`app/tsconfig.json`); `npm run typecheck` is a single `tsc --noEmit` again. Questions are a discriminated union
+  (`mc` / `yesno` / `short`), and `ModuleProps` is the one prop shape of the four practice modules.
 
 ### Assessment and limits
 - Writing and speaking: an answer under the task's word target cannot pass. Its score stays at 79 or lower, with

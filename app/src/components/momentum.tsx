@@ -16,12 +16,17 @@ import {
   ArrowsClockwise,
   GameController,
   SealCheck,
+  type Icon,
 } from '@phosphor-icons/react';
 import { BANDS, FUNCTIONS, SKILLS } from '@/lib/cefr';
+import type { FnName, Profile } from '@/lib/core/types';
+
+/** A micro-win: `kind` picks the badge; history keeps labels only, so it may be missing. */
+export type Win = { label: string; kind?: string; points?: number | null };
 
 const ease = [0.16, 1, 0.3, 1] as const;
 
-const WIN_STYLE = {
+const WIN_STYLE: Record<string, { icon: Icon; tone: string }> = {
   streak: { icon: Flame, tone: 'amber' },
   effort: { icon: Sparkle, tone: 'amber' },
   complete: { icon: CheckCircle, tone: 'emerald' },
@@ -37,14 +42,14 @@ const WIN_STYLE = {
   quickplay: { icon: GameController, tone: 'indigo' },
   cando: { icon: SealCheck, tone: 'emerald' },
 };
-const TONE = {
+const TONE: Record<string, string> = {
   amber: 'bg-amber-soft text-amber ring-amber/25',
   emerald: 'bg-emerald-soft text-emerald ring-emerald/25',
   indigo: 'bg-indigo-soft text-indigo ring-indigo/25',
 };
 
 /** Guess a win's kind from its label (history stores labels only). */
-export function kindFromLabel(label) {
+export function kindFromLabel(label: string) {
   const l = label.toLowerCase();
   if (l.startsWith('can-do')) return 'cando';
   if (l.includes('streak')) return 'streak';
@@ -62,7 +67,7 @@ export function kindFromLabel(label) {
   return 'milestone';
 }
 
-export function WinBadge({ win, index = 0, size = 'md' }) {
+export function WinBadge({ win, index = 0, size = 'md' }: { win: Win; index?: number; size?: 'sm' | 'md' }) {
   const kind = win.kind ?? kindFromLabel(win.label);
   const { icon: Icon, tone } = WIN_STYLE[kind] ?? WIN_STYLE.milestone;
   const shiny = kind === 'milestone' || kind === 'level' || kind === 'resolved';
@@ -81,7 +86,7 @@ export function WinBadge({ win, index = 0, size = 'md' }) {
 }
 
 /** The micro-wins of one activity, shown right after it is saved. */
-export function WinsBurst({ motivation }) {
+export function WinsBurst({ motivation }: { motivation?: { wins?: Win[]; points?: number } | null }) {
   if (!motivation?.wins?.length) return null;
   return (
     <div className="space-y-2.5" role="status" aria-label="Wins">
@@ -103,11 +108,11 @@ export function WinsBurst({ motivation }) {
  * so it moves when the skills together are 4 sub-band steps above it: each step counts as 3 units and each
  * filled function slot in a skill's current band as 1, out of 12.
  */
-export function slotsFilled(profile) {
+export function slotsFilled(profile: Pick<Profile, 'sub_band' | 'skill_bands' | 'progress'>) {
   const base = BANDS.indexOf(profile.sub_band);
   const units = SKILLS.reduce((n, s) => {
     const band = profile.skill_bands[s];
-    const prog = profile.progress?.[s]?.[band] ?? {};
+    const prog: Partial<Record<FnName, string | null>> = profile.progress?.[s]?.[band] ?? {};
     return n + Math.max(0, BANDS.indexOf(band) - base) * 3 + FUNCTIONS.filter((f) => prog[f]).length;
   }, 0);
   return Math.min(12, units);

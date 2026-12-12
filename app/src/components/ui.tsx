@@ -1,23 +1,25 @@
 'use client';
 
 import { motion } from 'motion/react';
-import { BookOpenText, PenNib, Headphones, Microphone, CheckCircle, TrendUp, FileText, WarningCircle, Check, SealCheck, Lightbulb } from '@phosphor-icons/react';
+import { BookOpenText, PenNib, Headphones, Microphone, CheckCircle, TrendUp, FileText, WarningCircle, Check, SealCheck, Lightbulb, type Icon } from '@phosphor-icons/react';
 import { FUNCTIONS, FUNCTION_INFO, MASTERY, band, canDoStatement } from '@/lib/cefr';
 import { WinsBurst } from './momentum';
 import { canDoById } from '@/lib/core/curriculum';
 import { FUNCTION_LABELS, fnLabel, skillLabel } from '@/lib/labels';
+import type { ActivityResult } from '@/lib/useActivity';
 
-export const SKILL_ICONS = { reading: BookOpenText, writing: PenNib, listening: Headphones, speaking: Microphone };
+export const SKILL_ICONS: Record<string, Icon> = { reading: BookOpenText, writing: PenNib, listening: Headphones, speaking: Microphone };
 
 // Static class maps so Tailwind can see every class name.
-const BAND = {
+type BandClasses = { text: string; soft: string; fill: string; ring: string };
+const BAND: Record<string, BandClasses> = {
   amber: { text: 'text-amber', soft: 'bg-amber-soft', fill: 'bg-amber', ring: 'ring-amber/30' },
   emerald: { text: 'text-emerald', soft: 'bg-emerald-soft', fill: 'bg-emerald', ring: 'ring-emerald/30' },
   indigo: { text: 'text-indigo', soft: 'bg-indigo-soft', fill: 'bg-indigo', ring: 'ring-indigo/30' },
 };
-export const bandClasses = (level) => BAND[band(level)];
+export const bandClasses = (level?: string | null): BandClasses => BAND[band(level)];
 
-export function LevelBadge({ level, size = 'sm', className = '' }) {
+export function LevelBadge({ level, size = 'sm', className = '' }: { level: string; size?: 'sm' | 'lg'; className?: string }) {
   const b = bandClasses(level);
   const sz = size === 'lg' ? 'px-2.5 py-1 text-sm' : 'px-2 py-0.5 text-[12px]';
   return <span className={`inline-flex items-center rounded-full font-mono font-medium tracking-wide ${b.soft} ${b.text} ${sz} ${className}`}>{level}</span>;
@@ -31,7 +33,7 @@ export function Panel({ as: Tag = 'div', className = '', children, ...props }: {
   );
 }
 
-const BTN = {
+const BTN: Record<string, string> = {
   // Disabled: outlined and muted, but its label stays readable (ink-3 on sunk is 4.5:1+ in both themes).
   primary: 'bg-ink text-paper hover:bg-ink-2 disabled:bg-sunk disabled:text-ink-3 disabled:shadow-[inset_0_0_0_1px_var(--line-strong)]',
   secondary: 'border border-line-strong bg-sunk/50 text-ink hover:border-ink-3 hover:bg-hover disabled:text-ink-3 disabled:border-line',
@@ -39,7 +41,13 @@ const BTN = {
   danger: 'bg-brick text-paper hover:opacity-90',
 };
 
-export function Button({ variant = 'primary', size = 'md', className = '', children, ...props }) {
+export function Button({
+  variant = 'primary',
+  size = 'md',
+  className = '',
+  children,
+  ...props
+}: { variant?: 'primary' | 'secondary' | 'ghost' | 'danger'; size?: 'sm' | 'md' | 'lg' } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
   const sz = size === 'sm' ? 'h-8 px-3 text-[13px]' : size === 'lg' ? 'h-12 px-6 text-[15px]' : 'h-10 px-4 text-sm';
   return (
     <button
@@ -53,7 +61,25 @@ export function Button({ variant = 'primary', size = 'md', className = '', child
 
 /** Segmented control with a sliding indicator (shared layout animation). */
 /** fill: on phones the tabs share the full width in equal columns (labels may wrap) instead of scrolling. */
-export function Segmented({ id, items, value, onChange, size = 'md', className = '', fill = false }) {
+export type SegmentedItem<T extends string | number = string> = { id: T; label: React.ReactNode; icon?: Icon; count?: number | null };
+
+export function Segmented<T extends string | number = string>({
+  id,
+  items,
+  value,
+  onChange,
+  size = 'md',
+  className = '',
+  fill = false,
+}: {
+  id: string;
+  items: SegmentedItem<T>[];
+  value: T;
+  onChange: (id: NoInfer<T>) => void;
+  size?: 'sm' | 'md';
+  className?: string;
+  fill?: boolean;
+}) {
   return (
     <div role="tablist" className={`${fill ? 'grid w-full auto-cols-fr grid-flow-col sm:inline-flex sm:w-auto' : 'inline-flex max-w-full overflow-x-auto'} gap-0.5 rounded-full border border-line bg-sunk/60 p-1 ${className}`}>
       {items.map((it) => {
@@ -80,7 +106,7 @@ export function Segmented({ id, items, value, onChange, size = 'md', className =
 }
 
 /** Large score numeral with a hairline arc. */
-export function Score({ value, label = 'Score' }) {
+export function Score({ value, label = 'Score' }: { value: number; label?: string }) {
   const r = 26;
   const c = 2 * Math.PI * r;
   const tone = value >= MASTERY ? 'text-emerald' : 'text-amber';
@@ -111,7 +137,7 @@ export function Skeleton({ className = '' }) {
 }
 
 /** Confirms which state files an activity wrote, the level outcome, and ledger changes. */
-export function SaveReceipt({ result, error, onRetry, saving = false }: { result: any; error: string | null; onRetry?: () => void; saving?: boolean }) {
+export function SaveReceipt({ result, error, onRetry, saving = false }: { result: ActivityResult | null; error: string | null; onRetry?: () => void; saving?: boolean }) {
   if (error)
     return (
       <div className="space-y-2" role="alert">
@@ -195,7 +221,7 @@ export function SaveReceipt({ result, error, onRetry, saving = false }: { result
   );
 }
 
-export function TaskPicker({ tasks, index, onChange, passedIds = [] as string[] }) {
+export function TaskPicker({ tasks, index, onChange, passedIds = [] }: { tasks: { id: string; title: string }[]; index: number; onChange: (index: number) => void; passedIds?: string[] }) {
   if (tasks.length < 2) return null;
   return (
     <div className="flex flex-wrap gap-1 min-[480px]:justify-end" role="group" aria-label="Choose a task">
@@ -220,7 +246,7 @@ export function TaskPicker({ tasks, index, onChange, passedIds = [] as string[] 
 }
 
 /** A short tip for approaching the task. */
-export function Hint({ children, className = '' }) {
+export function Hint({ children, className = '' }: { children?: React.ReactNode; className?: string }) {
   if (!children) return null;
   return (
     <span className={`inline-flex items-baseline gap-1.5 ${className}`}>
@@ -232,9 +258,27 @@ export function Hint({ children, className = '' }) {
   );
 }
 
-const THEME_TONE = { Gaming: 'text-indigo', Travel: 'text-emerald', Tech: 'text-indigo', Culture: 'text-amber', 'Daily life': 'text-ink-2' };
+const THEME_TONE: Record<string, string> = { Gaming: 'text-indigo', Travel: 'text-emerald', Tech: 'text-indigo', Culture: 'text-amber', 'Daily life': 'text-ink-2' };
 
-export function TaskTitle({ level, title, theme, hook, fn, skill, canDoId = null, children }) {
+export function TaskTitle({
+  level,
+  title,
+  theme,
+  hook,
+  fn,
+  skill,
+  canDoId = null,
+  children,
+}: {
+  level: string;
+  title: string;
+  theme?: string;
+  hook?: string;
+  fn?: string;
+  skill?: string;
+  canDoId?: string | null;
+  children?: React.ReactNode;
+}) {
   // Curriculum practice tasks name their own Can-Do; the rest use the skill/level/function statement.
   const canDo = canDoId ? `${canDoId}: ${canDoById(canDoId)?.text ?? ''}` : fn && skill ? canDoStatement(skill, level, fn) : '';
   return (

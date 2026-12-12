@@ -10,10 +10,14 @@ import { SKILL_ICONS } from './ui';
 import { Button, LevelBadge, Panel, Segmented, Skeleton } from './ui';
 import Flashcards from './Flashcards';
 import { formatDate, fnLabel, skillLabel, stageLabel } from '@/lib/labels';
+import type { Ledger, Profile, VocabRow } from '@/lib/core/types';
+
+/** A vault row as the list shows it. */
+type VaultRow = VocabRow & { due: boolean };
 
 const ease = [0.16, 1, 0.3, 1] as const;
 
-function SearchBox({ value, onChange, placeholder, label }) {
+function SearchBox({ value, onChange, placeholder, label }: { value: string; onChange: (value: string) => void; placeholder: string; label: string }) {
   return (
     <label className="relative block min-w-0 flex-1">
       <span className="sr-only">{label}</span>
@@ -29,9 +33,9 @@ function SearchBox({ value, onChange, placeholder, label }) {
   );
 }
 
-const pill = (on) => `h-8 rounded-full px-3 text-[13px] font-medium transition-colors ${on ? 'bg-ink text-paper' : 'border border-line text-ink-2 hover:border-ink-3 hover:text-ink'}`;
+const pill = (on: boolean) => `h-8 rounded-full px-3 text-[13px] font-medium transition-colors ${on ? 'bg-ink text-paper' : 'border border-line text-ink-2 hover:border-ink-3 hover:text-ink'}`;
 
-function Field({ label, children }) {
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="flex flex-col gap-1.5">
       <span className="text-xs font-medium text-ink-2">{label}</span>
@@ -41,11 +45,11 @@ function Field({ label, children }) {
 }
 const inputCls = 'h-10 rounded-[10px] border border-line-strong bg-raised px-3 text-sm focus:border-ink focus:outline-none';
 
-function AddWordForm({ onAdded, onClose }) {
+function AddWordForm({ onAdded, onClose }: { onAdded: () => void; onClose: () => void }) {
   const [form, setForm] = useState({ original: '', upgraded: '', cefr: 'A1', meaning: '', example: '' });
   const [error, setError] = useState<string | null>(null);
-  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
-  async function submit(e) {
+  const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  async function submit(e: React.FormEvent) {
     e.preventDefault();
     try {
       const added = await api.addVocabulary([form]);
@@ -90,7 +94,7 @@ function AddWordForm({ onAdded, onClose }) {
   );
 }
 
-function SrsStatus({ r }) {
+function SrsStatus({ r }: { r: VaultRow }) {
   const meta = (
     <span className="font-mono" title="SM-2 ease factor and successful reviews in a row">
       ease {r.ease}, reps {r.reps}
@@ -115,7 +119,7 @@ function SrsStatus({ r }) {
 }
 
 /** Curriculum Can-Do statements per sub-band (A1.1-C2.2), with progress and what has been achieved. */
-function CanDoBoard({ profile }) {
+function CanDoBoard({ profile }: { profile: Profile }) {
   const [level, setLevel] = useState(profile?.overall_cefr ?? 'A1');
   const all = profile?.can_do_mastered ?? [];
   const byId = new Map<string, { date: string }>(all.map((c) => [c.id, c]));
@@ -174,7 +178,7 @@ function CanDoBoard({ profile }) {
   );
 }
 
-function VocabularyVault({ rows, reload, loading }) {
+function VocabularyVault({ rows, reload, loading }: { rows: VaultRow[]; reload: () => void; loading: boolean }) {
   const [q, setQ] = useState('');
   const [levels, setLevels] = useState<string[]>([]);
   const [sort, setSort] = useState('newest');
@@ -184,7 +188,7 @@ function VocabularyVault({ rows, reload, loading }) {
   const counts = { due: rows.filter((r) => r.due).length, mastered: rows.filter((r) => r.mastered === 'Yes').length };
   const filtered = useMemo(() => {
     const needle = q.toLowerCase();
-    const text = (r) => [r.original, r.upgraded, r.meaning, r.example].join(' ').toLowerCase();
+    const text = (r: VaultRow) => [r.original, r.upgraded, r.meaning, r.example].join(' ').toLowerCase();
     let out = rows.filter(
       (r) => (!levels.length || levels.includes(r.cefr)) && (!needle || text(r).includes(needle)) && (status === 'all' || (status === 'due' ? r.due : r.mastered === 'Yes')),
     );
@@ -194,7 +198,7 @@ function VocabularyVault({ rows, reload, loading }) {
     return out;
   }, [rows, q, levels, sort, status]);
 
-  const toggle = (l) => setLevels((ls) => (ls.includes(l) ? ls.filter((x) => x !== l) : [...ls, l]));
+  const toggle = (l: string) => setLevels((ls) => (ls.includes(l) ? ls.filter((x) => x !== l) : [...ls, l]));
 
   return (
     <section>
@@ -292,7 +296,7 @@ function VocabularyVault({ rows, reload, loading }) {
   );
 }
 
-function StreakMeter({ streak }) {
+function StreakMeter({ streak }: { streak: number }) {
   return (
     <span className="flex flex-col items-end gap-1" title={`Correct in ${streak} of 3 sessions in a row`}>
       <span className="inline-flex gap-[3px]" aria-hidden>
@@ -305,13 +309,13 @@ function StreakMeter({ streak }) {
   );
 }
 
-function ErrorLedger({ data, loading }) {
+function ErrorLedger({ data, loading }: { data: Ledger; loading: boolean }) {
   const [q, setQ] = useState('');
   const [cat, setCat] = useState('');
   const categories = [...new Set<string>(data.active.map((e) => e.category))].sort();
   const needle = q.toLowerCase();
   const active = data.active.filter((e) => (!cat || e.category === cat) && (!needle || [e.before, e.after, e.rule, e.category].some((v) => v.toLowerCase().includes(needle))));
-  const groups = categories.map((c) => [c, active.filter((e) => e.category === c)]).filter(([, list]) => list.length);
+  const groups = categories.map((c) => [c, active.filter((e) => e.category === c)] as const).filter(([, list]) => list.length);
 
   return (
     <section className="space-y-10">
@@ -410,10 +414,10 @@ function ErrorLedger({ data, loading }) {
   );
 }
 
-export default function Vault({ refreshKey, profile, onReviewed = undefined }: { refreshKey?: unknown; profile: any; onReviewed?: (r: { profile: unknown }) => void }) {
+export default function Vault({ refreshKey, profile, onReviewed = undefined }: { refreshKey?: unknown; profile: Profile; onReviewed?: (r: { profile: Profile }) => void }) {
   const [tab, setTab] = useState('vocab');
-  const [vocab, setVocab] = useState<any[]>([]);
-  const [errors, setErrors] = useState<{ active: any[]; resolved: any[]; watchlist: any[] }>({ active: [], resolved: [], watchlist: [] });
+  const [vocab, setVocab] = useState<VaultRow[]>([]);
+  const [errors, setErrors] = useState<Ledger>({ active: [], resolved: [], watchlist: [] });
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 

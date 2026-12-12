@@ -4,16 +4,16 @@ import { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { Microphone, Stop, MagicWand, ArrowCounterClockwise, ArrowRight, WarningCircle, Play, Pause, Lightbulb } from '@phosphor-icons/react';
 import { api } from '@/api';
-import { useActivity } from '@/lib/useActivity';
+import { useActivity, type ModuleProps } from '@/lib/useActivity';
 import FeedbackCard, { feedbackToActivity } from './FeedbackCard';
 import Waveform from './Waveform';
 import { Button, Panel, SaveReceipt, TaskPicker, TaskTitle, Hint } from './ui';
-import type { Feedback } from '@/lib/core/types';
+import type { Feedback, SpeakingTask } from '@/lib/core/types';
 
 const Recognition = typeof window !== 'undefined' ? ((window as any).SpeechRecognition ?? (window as any).webkitSpeechRecognition) : null;
-const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-function useRecorder({ lang }) {
+function useRecorder({ lang }: { lang: string }) {
   const [recording, setRecording] = useState(false);
   const [finalText, setFinalText] = useState('');
   const [interim, setInterim] = useState('');
@@ -92,7 +92,8 @@ function useRecorder({ lang }) {
       r.lang = lang;
       r.continuous = true;
       r.interimResults = true;
-      r.onresult = (e) => {
+      // The Web Speech API has no types in lib.dom.
+      r.onresult = (e: any) => {
         let interimText = '';
         let add = '';
         for (let i = e.resultIndex; i < e.results.length; i++) {
@@ -102,7 +103,7 @@ function useRecorder({ lang }) {
         if (add) setFinalText((t) => (t + ' ' + add).replace(/\s+/g, ' ').trimStart());
         setInterim(interimText);
       };
-      r.onerror = (e) => {
+      r.onerror = (e: { error: string }) => {
         if (e.error === 'no-speech' || e.error === 'aborted') return;
         // Anything else (permission, network, no microphone) would fail again on restart: stop listening.
         fatal = true;
@@ -150,7 +151,7 @@ function useRecorder({ lang }) {
   return { recording, finalText, setFinalText, interim, elapsed, audioUrl, analyser, error, start, stop, reset };
 }
 
-function Playback({ url }) {
+function Playback({ url }: { url: string }) {
   const audio = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
@@ -170,7 +171,7 @@ function Playback({ url }) {
   );
 }
 
-export default function SpeakingModule({ level, tasks, onActivitySaved, passedIds = [], shield = false }) {
+export default function SpeakingModule({ level, tasks, onActivitySaved, passedIds = [], shield = false }: ModuleProps<SpeakingTask>) {
   const [index, setIndex] = useState(0);
   const task = tasks[index];
   const [lang, setLang] = useState('en-GB');
@@ -220,7 +221,7 @@ export default function SpeakingModule({ level, tasks, onActivitySaved, passedId
     }
   }
 
-  function go(i) {
+  function go(i: number) {
     r.reset();
     setIndex(i);
     setFeedback(null);
@@ -236,10 +237,10 @@ export default function SpeakingModule({ level, tasks, onActivitySaved, passedId
           </TaskTitle>
           <p className="max-w-[60ch] text-[17px] leading-relaxed text-ink">{task.prompt}</p>
           {task.hint && <Hint>{task.hint}</Hint>}
-          {task.hints?.length > 0 && (
+          {(task.hints?.length ?? 0) > 0 && (
             <div className="flex flex-wrap items-center gap-1.5">
               <Lightbulb size={16} className="text-amber" aria-hidden />
-              {task.hints.map((h) => (
+              {(task.hints ?? []).map((h) => (
                 <span key={h} className="rounded-full border border-line bg-sunk px-2.5 py-1 text-[13.5px] text-ink-2">
                   {h}
                 </span>

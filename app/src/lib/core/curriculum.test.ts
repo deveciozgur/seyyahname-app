@@ -41,9 +41,9 @@ test('feedback confirmation: with AI ids only confirmed Can-Dos count; a practic
 
 test('mastering every Can-Do of the band moves the learner up one sub-band', () => {
   const p = fresh();
-  let r;
+  let r: ReturnType<typeof applyEvidence> | undefined;
   for (const c of SUB_BANDS[0].can_do_statements) for (const t of ['x', 'y', 'z']) r = applyEvidence(p, ev({ skill: c.skill, fn: c.function, taskId: `${c.id}-${t}`, targetCanDo: c.id }));
-  assert.deepEqual(r.levelUp, { from: 'A1.1', to: 'A1.2' });
+  assert.deepEqual(r?.levelUp, { from: 'A1.1', to: 'A1.2' });
   assert.equal(p.curriculum.band, 'A1.2');
   assert.equal(p.curriculum.level_ups.length, 1);
   assert.equal(normalizeProfile(p).sub_band, 'A1.2', 'the overall sub-band follows the curriculum band');

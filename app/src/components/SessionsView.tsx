@@ -9,7 +9,7 @@ import { Panel, Skeleton } from './ui';
 // Session logs contain the learner's own answers: raw HTML is shown as text (see createMarkdown).
 const marked = createMarkdown();
 
-const fmtDate = (d) => new Date(`${d}T12:00:00`).toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+const fmtDate = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 
 const RESTORED_KEY = 'coach.restored';
 const fmtTime = (iso: string) => new Date(iso).toLocaleString('en-US', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
@@ -104,7 +104,7 @@ function RestoreBackup() {
   );
 }
 
-export default function SessionsView({ refreshKey }) {
+export default function SessionsView({ refreshKey }: { refreshKey: number }) {
   const [dates, setDates] = useState<string[] | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [content, setContent] = useState<Awaited<ReturnType<typeof api.session>> | null>(null);

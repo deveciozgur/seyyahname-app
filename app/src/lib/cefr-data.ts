@@ -2,6 +2,8 @@
 // CEFR sub-bands and action-oriented "Can-Do" statements, adapted (not quoted) from the
 // Council of Europe CEFR Companion Volume (2020) descriptor scales.
 
+import type { FnName } from './core/types.ts';
+
 export const LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
 export const SKILLS = ['reading', 'writing', 'listening', 'speaking'];
 export const BANDS = LEVELS.flatMap((l) => [`${l}.1`, `${l}.2`]);
@@ -10,7 +12,7 @@ export const nextBand = (band: string): string => BANDS[Math.min(BANDS.length - 
 export const firstBand = (level: string): string => `${level}.1`;
 
 /** Communicative functions. Moving up one sub-band needs one passed task of each, in that skill. */
-export const FUNCTIONS = ['transactional', 'interactional', 'evaluative'];
+export const FUNCTIONS: FnName[] = ['transactional', 'interactional', 'evaluative'];
 export const FUNCTION_INFO: Record<string, { label: string; short: string; about: string }> = {
   transactional: { label: 'Transactional', short: 'T', about: 'Getting things done: information, services, arrangements.' },
   interactional: { label: 'Interactional', short: 'I', about: 'Building relationships: introductions, news, personal stories.' },

@@ -243,6 +243,8 @@ export interface GrammarItem {
   ipa: string;
   /** ACTFL: 'global' blocks or changes the meaning, 'local' keeps it clear. */
   severity: string;
+  /** The words around the pattern in the learner's text (offline feedback only). */
+  context?: string;
 }
 
 export interface VocabUpgrade {
@@ -345,15 +347,12 @@ export interface TaskBase {
   grammarFocus?: string;
 }
 
-export interface Question {
-  id: number;
-  /** 'mc' (options + answer index), 'yesno' (answer 'yes' | 'no') or 'short' (accept lists). */
-  type: string;
-  q: string;
-  options?: string[];
-  answer?: number | string;
-  accept?: string[][];
-}
+/** Multiple choice: `answer` is the index of the right option. */
+export type McQuestion = { id: number; q: string; type: 'mc'; options: string[]; answer: number };
+export type YesNoQuestion = { id: number; q: string; type: 'yesno'; answer: 'yes' | 'no' };
+/** Typed answer: it must contain one phrase from every group in `accept`. */
+export type ShortQuestion = { id: number; q: string; type: 'short'; accept: string[][] };
+export type Question = McQuestion | YesNoQuestion | ShortQuestion;
 
 export interface ReadingTask extends TaskBase {
   text: string;
@@ -374,9 +373,12 @@ export interface SpeakingTask extends TaskBase {
   hints?: string[];
 }
 
-/** A listening task: its own fields (script, gaps, questions) vary by format, so they stay open. */
 export interface ListeningTask extends TaskBase {
-  [key: string]: unknown;
+  /** One "Speaker: line" a row; words in [brackets] are the gaps to fill in. */
+  script: string;
+  /** Speech rate the task starts at (1 = normal). */
+  rate?: number;
+  questions: McQuestion[];
 }
 
 export type Task = ReadingTask | WritingTask | SpeakingTask | ListeningTask;

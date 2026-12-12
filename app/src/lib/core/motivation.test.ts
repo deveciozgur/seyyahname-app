@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { onActivity, onQuickPlay, onReview, shieldOn } from './motivation.ts';
 import { normalizeProfile } from './schema.ts';
+import type { Profile } from './types.ts';
 import { diskFS } from './test-fs.ts';
 
 const baseProfile = () => normalizeProfile({ history: [] });
@@ -29,7 +30,7 @@ const ctx = (over = {}) => ({
   vocabSize: 3,
   ...over,
 });
-const act = (p, over: any = {}) => {
+const act = (p: Profile, over: any = {}) => {
   p.history.push({ event: 'activity', date: over?.date ?? '2026-10-17', skill: over?.skill ?? 'reading', ...(over?.words != null ? { words: over.words } : {}) });
   return onActivity(p, ctx(over));
 };
@@ -96,8 +97,8 @@ test('SM-2 reviews and quick play reward effort, even after a lapse', () => {
 });
 
 // ---------- store integration ----------
-let tmp;
-let store;
+let tmp: string;
+let store: typeof import('./store.ts');
 before(async () => {
   tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'coach-motivation-'));
   await fs.writeFile(path.join(tmp, 'vocabulary.md'), '# Vocabulary Log\n\n| Date | Original |\n|---|---|\n');

@@ -7,6 +7,7 @@ import { api } from '@/api';
 import { CardFace } from './WarmUp';
 import { Button, Panel, Skeleton } from './ui';
 import { stageLabel } from '@/lib/labels';
+import type { Profile } from '@/lib/core/types';
 
 const ease = [0.16, 1, 0.3, 1] as const;
 
@@ -27,11 +28,11 @@ const TONE = {
   good: 'border-line-strong bg-sunk/50 hover:border-emerald hover:text-emerald',
 };
 
-type Card = { original: string; meaning?: string; upgraded?: string; example?: string; cefr?: string; stage: string; ease: string; preview?: Record<string, string> };
+type Card = { original: string; meaning: string; upgraded: string; example: string; cefr: string; stage: string; ease: string; preview?: Record<string, string> };
 type Result = { word: string; q: number; stage: string };
 
 /** Vault review session: every due card as a flashcard, graded on the 0-5 SM-2 scale. */
-export default function Flashcards({ onReviewed }: { onReviewed?: (r: { profile: unknown }) => void }) {
+export default function Flashcards({ onReviewed }: { onReviewed?: (r: { profile: Profile }) => void }) {
   const [cards, setCards] = useState<Card[] | null>(null);
   const [i, setI] = useState(0);
   const [revealed, setRevealed] = useState(false);

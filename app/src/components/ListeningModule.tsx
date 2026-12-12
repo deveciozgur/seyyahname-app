@@ -3,17 +3,21 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Play, Stop, SpeakerSimpleHigh, ArrowCounterClockwise, ArrowRight, Check, ArrowBendDownRight, EyeSlash, Lightbulb } from '@phosphor-icons/react';
 import { MASTERY, sameAnswer } from '@/lib/cefr';
-import { useActivity } from '@/lib/useActivity';
+import { useActivity, type ModuleProps } from '@/lib/useActivity';
+import type { ListeningTask, McQuestion } from '@/lib/core/types';
+
+type Gap = { gap: number; answer: string; text?: undefined };
+type Part = Gap | { text: string; gap?: undefined; answer?: undefined };
 import { Button, Panel, SaveReceipt, Score, Segmented, TaskPicker, TaskTitle } from './ui';
 
 const hasTTS = typeof window !== 'undefined' && 'speechSynthesis' in window;
 const SPEEDS = [0.7, 0.85, 1, 1.15];
 
-export function parseScript(script) {
+export function parseScript(script: string) {
   let gap = 0;
   return script.split('\n').map((line) => {
     const [, speaker, rest] = /^([^:]+):\s*(.*)$/.exec(line) ?? [null, '', line];
-    const parts = rest.split(/(\[[^\]]+\])/).filter(Boolean).map((p) => (p.startsWith('[') ? { gap: gap++, answer: p.slice(1, -1) } : { text: p }));
+    const parts = rest.split(/(\[[^\]]+\])/).filter(Boolean).map((p): Part => (p.startsWith('[') ? { gap: gap++, answer: p.slice(1, -1) } : { text: p }));
     return { speaker: speaker.trim(), parts, spoken: rest.replace(/\[([^\]]+)\]/g, '$1') };
   });
 }
@@ -34,13 +38,13 @@ function useVoices() {
   return voices;
 }
 
-const closestSpeed = (r) => SPEEDS.reduce((a, b) => (Math.abs(b - r) < Math.abs(a - r) ? b : a));
+const closestSpeed = (r: number) => SPEEDS.reduce((a, b) => (Math.abs(b - r) < Math.abs(a - r) ? b : a));
 
-export default function ListeningModule({ level, tasks, onActivitySaved, passedIds = [], shield = false }) {
+export default function ListeningModule({ level, tasks, onActivitySaved, passedIds = [], shield = false }: ModuleProps<ListeningTask>) {
   const [index, setIndex] = useState(0);
   const task = tasks[index];
   const lines = useMemo(() => parseScript(task.script), [task.script]);
-  const gaps = lines.flatMap((l) => l.parts.filter((p) => p.gap !== undefined));
+  const gaps = lines.flatMap((l) => l.parts.filter((p): p is Gap => p.gap !== undefined));
   const speakers = [...new Set(lines.map((l) => l.speaker))];
 
   const voices = useVoices();
@@ -52,17 +56,17 @@ export default function ListeningModule({ level, tasks, onActivitySaved, passedI
     setLetters(true);
     setRate(SPEEDS[0]);
   }, [shield]);
-  const [playing, setPlaying] = useState(null); // line index or 'all'
+  const [playing, setPlaying] = useState<number | 'all' | null>(null); // line index or 'all'
   const [plays, setPlays] = useState(0);
-  const [gapAnswers, setGapAnswers] = useState({});
-  const [mc, setMc] = useState({});
+  const [gapAnswers, setGapAnswers] = useState<Record<number, string>>({});
+  const [mc, setMc] = useState<Record<number, number>>({});
   const [checked, setChecked] = useState(false);
   const activity = useActivity(onActivitySaved);
   const playToken = useRef(0); // ignores events from utterances that were canceled
 
   useEffect(() => () => void (hasTTS && speechSynthesis.cancel()), []);
 
-  function speakLines(idxs) {
+  function speakLines(idxs: number[]) {
     if (!hasTTS) return;
     speechSynthesis.cancel();
     const token = ++playToken.current;
@@ -89,8 +93,8 @@ export default function ListeningModule({ level, tasks, onActivitySaved, passedI
     setPlaying(null);
   }
 
-  const gapOk = (g) => sameAnswer(gapAnswers[g.gap], g.answer);
-  const mcOk = (q) => mc[q.id] === q.answer;
+  const gapOk = (g: Gap) => sameAnswer(gapAnswers[g.gap], g.answer);
+  const mcOk = (q: McQuestion) => mc[q.id] === q.answer;
   const correct = gaps.filter(gapOk).length + task.questions.filter(mcOk).length;
   const total = gaps.length + task.questions.length;
   const score = Math.round((correct / total) * 100);
@@ -114,7 +118,7 @@ export default function ListeningModule({ level, tasks, onActivitySaved, passedI
     });
   }
 
-  function go(i) {
+  function go(i: number) {
     stop();
     setIndex(i);
     setRate(shield ? SPEEDS[0] : closestSpeed(tasks[i].rate ?? 1));
@@ -161,7 +165,7 @@ export default function ListeningModule({ level, tasks, onActivitySaved, passedI
             <Lightbulb size={14} weight={letters ? 'fill' : 'regular'} /> First letters
           </button>
           <div>
-            <Segmented id="speed" size="sm" value={rate} onChange={setRate} items={SPEEDS.map((s) => ({ id: s, label: `${s}×` }))} />
+            <Segmented<number> id="speed" size="sm" value={rate} onChange={setRate} items={SPEEDS.map((s) => ({ id: s, label: `${s}×` }))} />
           </div>
         </div>
 

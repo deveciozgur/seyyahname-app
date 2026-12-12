@@ -4,11 +4,15 @@ import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Check, ArrowBendDownRight, ArrowCounterClockwise, ArrowRight, Lightbulb } from '@phosphor-icons/react';
 import { MASTERY, normalize, usSpelling } from '@/lib/cefr';
-import { useActivity } from '@/lib/useActivity';
+import { useActivity, type ModuleProps } from '@/lib/useActivity';
+import type { Question as Q, ReadingTask } from '@/lib/core/types';
+
+/** What the learner chose or typed: an option index for multiple choice, text otherwise. */
+type Answer = string | number | undefined;
 import { hasPhrase } from '@/lib/core/util';
 import { Button, Panel, SaveReceipt, Score, TaskPicker, TaskTitle } from './ui';
 
-export function isCorrect(q, answer) {
+export function isCorrect(q: Q, answer: Answer) {
   if (answer == null || answer === '') return false;
   if (q.type === 'mc') return Number(answer) === q.answer;
   if (q.type === 'yesno') return answer === q.answer;
@@ -17,15 +21,15 @@ export function isCorrect(q, answer) {
   return q.accept.every((group) => group.some((opt) => hasPhrase(a, usSpelling(normalize(opt)))));
 }
 
-const correctText = (q) => (q.type === 'mc' ? q.options[q.answer] : q.type === 'yesno' ? (q.answer === 'yes' ? 'Yes' : 'No') : q.accept.map((g) => g[0]).join(', '));
+const correctText = (q: Q) => (q.type === 'mc' ? q.options[q.answer] : q.type === 'yesno' ? (q.answer === 'yes' ? 'Yes' : 'No') : q.accept.map((g) => g[0]).join(', '));
 
-const choice = (selected, state) =>
+const choice = (selected: boolean, state: string | null) =>
   `flex w-full cursor-pointer items-center gap-3 rounded-[10px] border px-3.5 py-2.5 text-left text-[15px] transition-colors ${
     state === 'right' ? 'border-emerald bg-emerald-soft' : state === 'wrong' ? 'border-amber bg-amber-soft' : state === 'hidden' ? 'pointer-events-none border-dashed border-line opacity-40 line-through' : selected ? 'border-ink bg-raised' : 'border-line hover:border-line-strong hover:bg-raised'
   }`;
 
 /** Frustration-shield hint: a first-letters clue, one option removed, or where to look. */
-function hintFor(q) {
+function hintFor(q: Q): { text: string; remove?: number } {
   if (q.type === 'short') {
     const a = q.accept[0][0];
     return { text: `Starts with "${a.slice(0, Math.max(1, Math.ceil(a.length / 3)))}…"` };
@@ -34,7 +38,7 @@ function hintFor(q) {
   return { text: 'Find the sentence with the key word from the question and read it slowly.' };
 }
 
-function Question({ q, value, onChange, checked, shield }) {
+function Question({ q, value, onChange, checked, shield }: { q: Q; value: Answer; onChange: (value: string | number) => void; checked: boolean; shield: boolean }) {
   const ok = checked && isCorrect(q, value);
   const [hint, setHint] = useState(shield);
   useEffect(() => {
@@ -115,10 +119,10 @@ function Question({ q, value, onChange, checked, shield }) {
   );
 }
 
-export default function ReadingModule({ level, tasks, onActivitySaved, passedIds = [], shield = false }) {
+export default function ReadingModule({ level, tasks, onActivitySaved, passedIds = [], shield = false }: ModuleProps<ReadingTask>) {
   const [index, setIndex] = useState(0);
   const task = tasks[index];
-  const [answers, setAnswers] = useState({});
+  const [answers, setAnswers] = useState<Record<number, Answer>>({});
   const [checked, setChecked] = useState(false);
   const activity = useActivity(onActivitySaved);
 
@@ -138,12 +142,12 @@ export default function ReadingModule({ level, tasks, onActivitySaved, passedIds
       fn: task.fn,
         taskTitle: task.title,
       summary: `${correct}/${task.questions.length} correct.`,
-      details: wrong.map((q) => `Missed Q${q.id} "${q.q}": answered "${q.type === 'mc' ? (q.options[answers[q.id]] ?? '-') : (answers[q.id] ?? '-')}", expected "${correctText(q)}"`),
+      details: wrong.map((q) => `Missed Q${q.id} "${q.q}": answered "${q.type === 'mc' ? (q.options[Number(answers[q.id])] ?? '-') : (answers[q.id] ?? '-')}", expected "${correctText(q)}"`),
       vocabulary: task.vocab,
     });
   }
 
-  function go(i) {
+  function go(i: number) {
     setIndex(i);
     setAnswers({});
     setChecked(false);
@@ -172,7 +176,7 @@ export default function ReadingModule({ level, tasks, onActivitySaved, passedIds
               <div className="mt-9 border-t border-line pt-6">
                 <h3 className="mb-4 text-sm font-semibold">{activity.result ? 'Key words are now in your vault' : activity.error ? 'Key words (not saved yet)' : 'Key words'}</h3>
                 <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-2">
-                  {task.vocab.map((v) => (
+                  {(task.vocab ?? []).map((v) => (
                     <div key={v.word}>
                       <dt className="text-lg font-semibold tracking-[-0.01em]">{v.word}</dt>
                       <dd className="text-sm text-ink-3">

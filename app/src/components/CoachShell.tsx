@@ -11,7 +11,8 @@ import { MotionConfig, motion, AnimatePresence } from 'motion/react';
 import { IconContext, WarningCircle, SignOut, Sun, Moon, Notebook, ChatsCircle, Monitor, Vault as VaultIcon, Archive, Path, TrendUp } from '@phosphor-icons/react';
 import { LOCKED_EVENT, api, refreshOnFocus } from '@/api';
 import { useTheme } from '@/lib/theme/ThemeProvider';
-import { clearLearnerText } from '@/lib/useActivity';
+import { clearLearnerText, type OnSaved, type Saved } from '@/lib/useActivity';
+import type { Profile } from '@/lib/core/types';
 import { getBand, type Scenario, type SubBand } from '@/lib/core/curriculum';
 import LearnerSheet from '@/components/Sidebar';
 import CoachChat, { ChatProvider, useChatActions } from '@/components/CoachChat';
@@ -27,15 +28,14 @@ const NAV = [
   { href: '/archive', label: 'Archive', title: 'Archive', icon: Archive },
 ] as const;
 
-type ActivityResult = { profile?: any; curriculum?: { levelUp?: { from: string; to: string } | null } };
 type CoachContextValue = {
-  profile: any;
+  profile: Profile;
   refreshKey: number;
   llm: boolean;
   wide: boolean;
   /** Changes when "See the new band" should reset the roadmap to the new band. */
   roadmapKey: number;
-  onActivitySaved: (result: ActivityResult) => void;
+  onActivitySaved: OnSaved;
   rehearse: (band: SubBand, scenario: Scenario) => void;
 };
 
@@ -110,7 +110,7 @@ function useWide() {
   return wide;
 }
 
-function LockButton({ onLogout }) {
+function LockButton({ onLogout }: { onLogout: () => void }) {
   if (!onLogout) return null;
   return (
     <button onClick={onLogout} className="grid size-8 shrink-0 place-items-center rounded-lg text-ink-3 transition-colors hover:bg-hover hover:text-ink" aria-label="Lock" title="Lock">
@@ -175,7 +175,7 @@ function TopBar({ pathname, llm, onLogout }: { pathname: string; llm: boolean; o
 }
 
 /** Shown once when a band's four Can-Dos are all mastered and the next sub-band opens. */
-function LevelUp({ up, onClose, onRoadmap }) {
+function LevelUp({ up, onClose, onRoadmap }: { up: { from: string; to: string }; onClose: () => void; onRoadmap: () => void }) {
   const next = getBand(up.to);
   const dialog = useRef<HTMLDivElement>(null);
   // The parent passes a fresh onClose each render; keep the latest so the effect below runs only on open/close.
@@ -284,7 +284,7 @@ function Frame({ children }: { children: React.ReactNode }) {
   const wide = useWide();
   // Actions only: the frame does not re-render while a chat reply streams.
   const chat = useChatActions();
-  const [profile, setProfile] = useState<any>(null);
+  const [profile, setProfile] = useState<Profile | null>(null);
   const [llm, setLlm] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -337,7 +337,7 @@ function Frame({ children }: { children: React.ReactNode }) {
     router.replace('/unlock');
   }, [router]);
 
-  const onActivitySaved = useCallback((result: ActivityResult) => {
+  const onActivitySaved = useCallback((result: Saved) => {
     if (result.profile) setProfile(result.profile);
     setRefreshKey((k) => k + 1);
     if (result.curriculum?.levelUp) setLevelUp(result.curriculum.levelUp);
@@ -353,7 +353,8 @@ function Frame({ children }: { children: React.ReactNode }) {
     [setDraft, wide, router],
   );
 
-  const value = useMemo<CoachContextValue>(() => ({ profile, refreshKey, llm, wide, roadmapKey, onActivitySaved, rehearse }), [profile, refreshKey, llm, wide, roadmapKey, onActivitySaved, rehearse]);
+  // The views render only once the profile has loaded (the skeleton shows until then).
+  const value = useMemo<CoachContextValue>(() => ({ profile: profile as Profile, refreshKey, llm, wide, roadmapKey, onActivitySaved, rehearse }), [profile, refreshKey, llm, wide, roadmapKey, onActivitySaved, rehearse]);
 
   return (
     <MotionConfig reducedMotion="user">

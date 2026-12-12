@@ -45,7 +45,7 @@ export function curriculumContext(profile: Record<string, any>): string {
   const band = getBand(active) ?? SUB_BANDS[0];
   const next = SUB_BANDS[Math.min(SUB_BANDS.indexOf(band) + 1, SUB_BANDS.length - 1)];
   const level = bandLevel(band.id);
-  const mastered = new Set<string>((profile?.can_do_mastered ?? []).map((c) => c?.id));
+  const mastered = new Set<string>((profile?.can_do_mastered ?? []).map((c: { id?: string }) => c?.id));
   const evidence = profile?.curriculum?.evidence ?? {};
 
   return [

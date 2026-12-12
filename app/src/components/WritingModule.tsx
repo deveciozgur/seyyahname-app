@@ -3,15 +3,15 @@
 import { useEffect, useState } from 'react';
 import { PaperPlaneRight, ArrowCounterClockwise, ArrowRight, Lightbulb } from '@phosphor-icons/react';
 import { api } from '@/api';
-import { readStored, useActivity, writeStored } from '@/lib/useActivity';
+import { readStored, useActivity, writeStored, type ModuleProps } from '@/lib/useActivity';
 import FeedbackCard, { feedbackToActivity } from './FeedbackCard';
 import { Button, Panel, SaveReceipt, TaskPicker, TaskTitle, Hint } from './ui';
-import type { Feedback } from '@/lib/core/types';
+import type { Feedback, WritingTask } from '@/lib/core/types';
 
 /** A half-finished answer built from the sentence starters, for the frustration shield. */
-const starter = (task) => (task.hints ?? []).join(' ');
+const starter = (task: WritingTask) => (task.hints ?? []).join(' ');
 
-const countWords = (t) => (t.trim() ? t.trim().split(/\s+/).length : 0);
+const countWords = (t: string) => (t.trim() ? t.trim().split(/\s+/).length : 0);
 
 // Ruled-paper background aligned to the 32px line height of the textarea.
 const RULED = {
@@ -20,7 +20,7 @@ const RULED = {
   backgroundPositionY: '20px',
 };
 
-export default function WritingModule({ level, tasks, onActivitySaved, passedIds = [], shield = false }) {
+export default function WritingModule({ level, tasks, onActivitySaved, passedIds = [], shield = false }: ModuleProps<WritingTask>) {
   const [index, setIndex] = useState(0);
   const task = tasks[index];
   const draftKey = `coach.draft.${task.id}`;
@@ -66,7 +66,7 @@ export default function WritingModule({ level, tasks, onActivitySaved, passedIds
     }
   }
 
-  function go(i) {
+  function go(i: number) {
     setIndex(i);
     setText(readStored(`coach.draft.${tasks[i].id}`, ''));
     setFeedback(null);
@@ -86,13 +86,13 @@ export default function WritingModule({ level, tasks, onActivitySaved, passedIds
             <span>
               {task.minWords}–{task.maxWords} words
             </span>
-            <span>Register: {({ informal: 'informal', neutral: 'neutral', formal: 'formal' })[task.register] ?? task.register}</span>
+            <span>Register: {task.register}</span>
           </div>
-          {task.hints?.length > 0 && (
+          {(task.hints?.length ?? 0) > 0 && (
             <div className="flex flex-wrap items-center gap-1.5">
               <Lightbulb size={16} className="text-amber" aria-hidden />
               <span className="sr-only">Sentence starters:</span>
-              {task.hints.map((h) => (
+              {(task.hints ?? []).map((h) => (
                 <button
                   key={h}
                   onClick={() => setText((t) => (t ? `${t.trimEnd()} ${h}` : h))}

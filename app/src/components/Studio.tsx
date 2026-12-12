@@ -7,12 +7,13 @@ import DailyLoot from './DailyLoot';
 import QuickPlay, { THEME_ICONS } from './QuickPlay';
 import { THEMES } from '@/data/tasks-themes';
 import { BANDS, FUNCTIONS, LEVELS, MASTERY, SKILLS, bandLevel, nextBand } from '@/lib/cefr';
-import { tasksFor } from '@/data/tasks';
-import { readStored, writeStored } from '@/lib/useActivity';
+import { tasksFor, type BankTask } from '@/data/tasks';
+import { readStored, writeStored, type ModuleProps, type OnSaved } from '@/lib/useActivity';
+import type { Diagnostic, Profile } from '@/lib/core/types';
 import { shieldOn } from '@/lib/core/motivation';
 import { SKILL_ICONS, Segmented, LevelBadge, Button, Skeleton } from './ui';
 import { fnLabel, skillLabel } from '@/lib/labels';
-import { FunctionSlots } from './Sidebar';
+import { FunctionSlots, stageDone } from './Sidebar';
 import WarmUp, { CurriculumWords } from './WarmUp';
 import dynamic from 'next/dynamic';
 import ReadingModule from './ReadingModule';
@@ -24,17 +25,17 @@ const WritingModule = dynamic(() => import('./WritingModule'), { loading });
 const ListeningModule = dynamic(() => import('./ListeningModule'), { loading });
 const SpeakingModule = dynamic(() => import('./SpeakingModule'), { loading });
 
-const MODULES = { reading: ReadingModule, writing: WritingModule, listening: ListeningModule, speaking: SpeakingModule };
-const BLURBS = {
+const MODULES: Record<string, React.ComponentType<ModuleProps<BankTask>>> = { reading: ReadingModule, writing: WritingModule, listening: ListeningModule, speaking: SpeakingModule };
+const BLURBS: Record<string, string> = {
   reading: 'Read slowly, then answer. The questions test inference and vocabulary in context, not just recall.',
   writing: 'Write without spellcheck. Feedback comes in three layers: Strength Recognition, Natural Recast and Polish.',
   listening: 'The transcript stays blurred while you listen. Fill the gaps, then reveal it.',
   speaking: 'Speak freely for the target time. Your transcript and your voice are assessed together.',
 };
 
-function DiagnosticStrip({ diagnostic, current, onPick }) {
+function DiagnosticStrip({ diagnostic, current, onPick }: { diagnostic?: Diagnostic; current: string; onPick: (skill: string) => void }) {
   if (!diagnostic || diagnostic.status === 'completed') return null;
-  const pending = SKILLS.filter((s) => (diagnostic.stages?.[s]?.status ?? diagnostic.stages?.[s]) !== 'completed');
+  const pending = SKILLS.filter((s) => !stageDone(diagnostic.stages?.[s]));
   return (
     <div className="flex flex-col gap-3 rounded-[14px] border border-dashed border-line-strong px-4 py-3 sm:flex-row sm:items-center">
       <p className="flex flex-1 items-start gap-2 text-sm text-ink-2">
@@ -61,7 +62,7 @@ function DiagnosticStrip({ diagnostic, current, onPick }) {
   );
 }
 
-export default function Studio({ profile, onActivitySaved, refreshKey }) {
+export default function Studio({ profile, onActivitySaved, refreshKey }: { profile: Profile; onActivitySaved: OnSaved; refreshKey: number }) {
   const [skill, setSkill] = useState(() => {
     const stored = readStored('coach.skill', 'reading');
     return SKILLS.includes(stored) ? stored : 'reading';
@@ -85,7 +86,7 @@ export default function Studio({ profile, onActivitySaved, refreshKey }) {
 
   // A failed save is rolled back (api.ts), so the controls still show the saved state; say so instead of failing silently.
   const [saveError, setSaveError] = useState('');
-  async function save(run: () => Promise<any>) {
+  async function save(run: () => Promise<Profile>) {
     setSaveError('');
     try {
       onActivitySaved({ profile: await run() });
@@ -93,11 +94,11 @@ export default function Studio({ profile, onActivitySaved, refreshKey }) {
       setSaveError(`${err.message || 'The change could not be saved.'} Nothing was changed; please try again.`);
     }
   }
-  const changeMode = (next) => save(async () => (await api.setMode(next)).profile);
-  const toggleInterest = (theme) => save(() => api.toggleInterest(theme));
+  const changeMode = (next: string) => save(async () => (await api.setMode(next)).profile);
+  const toggleInterest = (theme: string) => save(() => api.toggleInterest(theme));
   const Module = MODULES[skill];
   // Tasks already used for a sub-band at this level cannot count again (one distinct task per function).
-  const passedIds = BANDS.filter((b) => bandLevel(b) === taskLevel).flatMap((b) => FUNCTIONS.map((f) => profile.progress?.[skill]?.[b]?.[f]).filter(Boolean));
+  const passedIds = BANDS.filter((b) => bandLevel(b) === taskLevel).flatMap((b) => FUNCTIONS.map((f) => profile.progress?.[skill]?.[b]?.[f]).filter((id): id is string => Boolean(id)));
   const missing = FUNCTIONS.filter((f) => !profile.progress?.[skill]?.[band]?.[f]);
 
   return (

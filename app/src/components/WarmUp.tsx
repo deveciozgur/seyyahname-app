@@ -10,13 +10,14 @@ import { stageLabel } from '@/lib/labels';
 import { suggestedWords } from '@/lib/core/curriculum';
 import { bandLevel } from '@/lib/cefr-data';
 import { today } from '@/lib/core/util';
+import type { Profile, VocabRow } from '@/lib/core/types';
 
 const ease = [0.16, 1, 0.3, 1] as const;
 const todayKey = () => today();
 const WARMUP_SECONDS = 180;
 
 // SM-2 grades (quality 1, 3, 4, 5); the Vault flashcards use the full 0-5 scale.
-const GRADES = [
+const GRADES: { id: string; label: string; description: string; variant: 'primary' | 'secondary' }[] = [
   { id: 'again', label: 'Again', description: "Didn't remember (SM-2: 1)", variant: 'secondary' },
   { id: 'hard', label: 'Hard', description: 'Remembered with effort (SM-2: 3)', variant: 'secondary' },
   { id: 'good', label: 'Good', description: 'Remembered after a moment (SM-2: 4)', variant: 'primary' },
@@ -24,7 +25,7 @@ const GRADES = [
 ];
 
 /** A meaning card for learned words; an upgrade card for the learner's own words that got a stronger alternative. */
-export function CardFace({ card, revealed }) {
+export function CardFace({ card, revealed }: { card: Pick<VocabRow, 'original' | 'upgraded' | 'meaning' | 'cefr' | 'ease' | 'stage' | 'example'>; revealed: boolean }) {
   const isUpgrade = !card.meaning;
   return (
     <div className="space-y-4">
@@ -77,7 +78,7 @@ export function CurriculumWords({ band, refreshKey, onAdded = null }: { band: st
 
   if (!words?.length) return null;
 
-  async function add(items) {
+  async function add(items: NonNullable<typeof words>) {
     setError(null);
     try {
       await api.addVocabulary(items.map((w) => ({ word: w.word, meaning: w.meaning, cefr: bandLevel(w.band), example: w.example })));
@@ -129,7 +130,7 @@ export function CurriculumWords({ band, refreshKey, onAdded = null }: { band: st
  * SM-2 warm-up: the first three minutes of the day go to due vocabulary (CLAUDE.md, section 1).
  * Results update vocabulary.md, profile.json (srs_queue, history, XP) and today's session log.
  */
-export default function WarmUp({ refreshKey, onReviewed }) {
+export default function WarmUp({ refreshKey, onReviewed }: { refreshKey: number; onReviewed?: (r: { profile: Profile }) => void }) {
   const [cards, setCards] = useState<Awaited<ReturnType<typeof api.dueVocabulary>> | null>(null);
   const [i, setI] = useState(0);
   const [revealed, setRevealed] = useState(false);

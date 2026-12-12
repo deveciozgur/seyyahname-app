@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Coffee, ArrowRight, ArrowCounterClockwise, GameController, Airplane, Cpu, Palette, House } from '@phosphor-icons/react';
+import { Coffee, ArrowRight, ArrowCounterClockwise, GameController, Airplane, Cpu, Palette, House, type Icon } from '@phosphor-icons/react';
+import type { Profile } from '@/lib/core/types';
 import { api } from '@/api';
 import { Button, Panel } from './ui';
 import { WinsBurst } from './momentum';
@@ -12,7 +13,7 @@ import { WinsBurst } from './momentum';
 const reasonText = (r: string) => (/tough rounds/.test(r) ? `you had ${parseInt(r, 10) || 2} tough rounds in a row` : /shorter/.test(r) ? 'your answers were getting shorter' : r);
 
 const ease = [0.16, 1, 0.3, 1] as const;
-export const THEME_ICONS = { Gaming: GameController, Travel: Airplane, Tech: Cpu, Culture: Palette, 'Daily life': House };
+export const THEME_ICONS: Record<string, Icon> = { Gaming: GameController, Travel: Airplane, Tech: Cpu, Culture: Palette, 'Daily life': House };
 
 // One-word completions: tap only, no typing, low stakes.
 const ITEMS = [
@@ -36,7 +37,7 @@ const ITEMS = [
   { theme: 'Daily life', text: 'I am ___ years old.', options: ['30', 'tall', 'from'], answer: 0 },
 ];
 
-function shuffle(list) {
+function shuffle<T>(list: T[]): T[] {
   const a = [...list];
   for (let i = a.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -45,7 +46,7 @@ function shuffle(list) {
   return a;
 }
 
-function makeRound(interests) {
+function makeRound(interests: string[]) {
   const preferred = shuffle(ITEMS.filter((it) => interests.includes(it.theme)));
   const rest = shuffle(ITEMS.filter((it) => !interests.includes(it.theme)));
   return [...preferred, ...rest].slice(0, 5).map((it) => {
@@ -55,12 +56,12 @@ function makeRound(interests) {
 }
 
 /** Low-Effort Mode: five tap-only completions. Rewards effort; never touches levels. */
-export default function QuickPlay({ profile, reason, onSaved, onExit }) {
+export default function QuickPlay({ profile, reason, onSaved, onExit }: { profile: Profile; reason?: string | null; onSaved: (r: { profile: Profile }) => void; onExit: () => void }) {
   const interests = profile.interests ?? [];
   const [seed, setSeed] = useState(0);
   const round = useMemo(() => makeRound(interests), [seed]); // eslint-disable-line react-hooks/exhaustive-deps
   const [i, setI] = useState(0);
-  const [picked, setPicked] = useState(null);
+  const [picked, setPicked] = useState<number | null>(null);
   const [correct, setCorrect] = useState(0);
   const [result, setResult] = useState<Awaited<ReturnType<typeof api.quickPlay>> | null>(null);
   const [saveError, setSaveError] = useState('');
@@ -88,7 +89,7 @@ export default function QuickPlay({ profile, reason, onSaved, onExit }) {
     }
   }
 
-  function pick(idx) {
+  function pick(idx: number) {
     if (picked !== null) return;
     setPicked(idx);
     const ok = idx === round[i].answer;

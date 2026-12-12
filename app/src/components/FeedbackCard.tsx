@@ -5,13 +5,13 @@ import { motion, AnimatePresence } from 'motion/react';
 import { CaretDown, MagicWand, Diamond, ChatsCircle, Waveform, ArrowRight, WarningCircle, Sparkle, Cpu, SpeakerSimpleHigh, Star, Key, ArrowsClockwise } from '@phosphor-icons/react';
 import { wordDiff } from '@/lib/diff';
 import { LevelBadge, Panel, Score, Segmented, Skeleton } from './ui';
-import type { ActivityInput, Feedback } from '@/lib/core/types';
+import type { ActivityInput, Feedback, GrammarItem, PronunciationItem, SpeakingMetrics, Tone, VocabUpgrade } from '@/lib/core/types';
 
 const ease = [0.16, 1, 0.3, 1] as const;
 
 // ---------- micro-badges ----------
 const Chip = ({ tone = 'neutral', children, title = undefined }: { tone?: string; children: React.ReactNode; title?: string }) => {
-  const T = {
+  const T: Record<string, string> = {
     neutral: 'border border-line text-ink-2',
     brick: 'bg-brick-soft text-brick',
     emerald: 'bg-emerald-soft text-emerald',
@@ -34,7 +34,7 @@ const IpaChip = ({ ipa, word = undefined }: { ipa: string; word?: string }) =>
   ) : null;
 
 /** Inline word-level diff: deletions struck through in brick, insertions in emerald. */
-function Diff({ before, after, large = false }) {
+function Diff({ before, after, large = false }: { before: string; after: string; large?: boolean }) {
   const parts: { type: string; text: string }[] = wordDiff(before, after);
   return (
     <span className={`${large ? 'text-[17px] leading-8' : 'text-[15px] leading-7'}`}>
@@ -56,10 +56,10 @@ function Diff({ before, after, large = false }) {
 }
 
 // ---------- annotated manuscript ----------
-const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Splits the learner text into plain and marked segments for each grammar item it can locate. */
-function annotate(text, items) {
+function annotate(text: string, items: GrammarItem[]) {
   const marks: { start: number; end: number; i: number }[] = [];
   items.forEach((g, i) => {
     if (!g.before?.trim()) return;
@@ -91,7 +91,7 @@ function annotate(text, items) {
   return { segments: out, located: marks.length };
 }
 
-function Manuscript({ text, items, active, onPick }) {
+function Manuscript({ text, items, active, onPick }: { text: string; items: GrammarItem[]; active: number | null; onPick: (i: number) => void }) {
   const { segments, located } = useMemo(() => annotate(text, items), [text, items]);
   return (
     <figure className="rounded-[10px] border border-line bg-sunk/60 px-4 py-3.5">
@@ -102,7 +102,7 @@ function Manuscript({ text, items, active, onPick }) {
           ) : (
             <button
               key={k}
-              onClick={() => onPick(s.i)}
+              onClick={() => onPick(s.i as number)}
               className={`rounded-[3px] text-ink underline decoration-wavy decoration-[1.5px] underline-offset-[5px] transition-colors ${active === s.i ? 'bg-amber-soft decoration-amber' : 'decoration-amber/60 hover:bg-amber-soft/60'}`}
               aria-label={`Polish ${s.i + 1}: ${s.text}`}
             >
@@ -122,7 +122,7 @@ function Manuscript({ text, items, active, onPick }) {
 }
 
 // ---------- accordion ----------
-function AccordionItem({ open, onToggle, index, header, children }) {
+function AccordionItem({ open, onToggle, index, header, children }: { open: boolean; onToggle: () => void; index: number; header: React.ReactNode; children: React.ReactNode }) {
   return (
     <li className="border-b border-line last:border-b-0">
       <button onClick={onToggle} aria-expanded={open} className="flex w-full items-start gap-3 py-3.5 text-left">
@@ -141,7 +141,7 @@ function AccordionItem({ open, onToggle, index, header, children }) {
   );
 }
 
-function PolishItem({ g, i, open, onToggle }) {
+function PolishItem({ g, i, open, onToggle }: { g: GrammarItem; i: number; open: boolean; onToggle: () => void }) {
   return (
     <AccordionItem
       index={i + 1}
@@ -181,7 +181,7 @@ function PolishItem({ g, i, open, onToggle }) {
  * ACTFL tolerance: at A1-A2, slips that keep the meaning clear are grouped as optional polish
  * (already modelled in the recast); meaning-blocking items come first.
  */
-function GrammarLayer({ items, openIdx, setOpenIdx, tolerant }) {
+function GrammarLayer({ items, openIdx, setOpenIdx, tolerant }: { items: GrammarItem[]; openIdx: number | null; setOpenIdx: (i: number | null) => void; tolerant: boolean }) {
   if (!items.length) return <Empty title="Nothing to polish">Clean work. Next time, try a harder task or a longer answer.</Empty>;
   const indexed = items.map((g, i) => ({ g, i }));
   const groups = tolerant
@@ -209,7 +209,7 @@ function GrammarLayer({ items, openIdx, setOpenIdx, tolerant }) {
 }
 
 /** Corrective recast: the learner's message re-said naturally; only added words are highlighted, nothing is struck out. */
-function RecastBlock({ text, recast, early }) {
+function RecastBlock({ text, recast, early }: { text: string; recast: string; early: boolean }) {
   const parts: { type: string; text: string }[] = wordDiff(text, recast);
   return (
     <section className="edge-top rounded-[14px] border border-line bg-panel px-4 py-3.5 [--edge:var(--indigo)]" aria-label="Natural recast">
@@ -240,7 +240,7 @@ function RecastBlock({ text, recast, early }) {
   );
 }
 
-function VocabLayer({ items, openIdx, setOpenIdx }) {
+function VocabLayer({ items, openIdx, setOpenIdx }: { items: VocabUpgrade[]; openIdx: number | null; setOpenIdx: (i: number | null) => void }) {
   if (!items.length) return <Empty title="No word upgrades this time">Use a few more descriptive words (good, big, important) and the coach will suggest stronger ones.</Empty>;
   return (
     <ol>
@@ -273,14 +273,14 @@ function VocabLayer({ items, openIdx, setOpenIdx }) {
   );
 }
 
-function RegisterLayer({ tone }) {
-  const tones = { informal: 'amber', neutral: 'neutral', formal: 'indigo' };
+function RegisterLayer({ tone }: { tone: Tone }) {
+  const tones: Record<string, string> = { informal: 'amber', neutral: 'neutral', formal: 'indigo' };
   return (
     <div className="space-y-4 pt-2">
       <div className="flex items-center gap-2">
         <span className="text-sm text-ink-3">Register</span>
         <Chip tone={tones[tone.register] ?? 'neutral'}>
-          <span>{({ informal: 'informal', neutral: 'neutral', formal: 'formal' })[tone.register] ?? tone.register}</span>
+          <span>{tone.register}</span>
         </Chip>
       </div>
       <p className="text-[16px] leading-relaxed">{tone.summary}</p>
@@ -298,7 +298,7 @@ function RegisterLayer({ tone }) {
   );
 }
 
-function SoundLayer({ speaking, pronunciation }) {
+function SoundLayer({ speaking, pronunciation }: { speaking?: SpeakingMetrics; pronunciation?: PronunciationItem[] }) {
   const ipa = pronunciation?.length ? pronunciation : (speaking?.ipa ?? []);
   return (
     <div className="space-y-6 pt-2">
@@ -340,7 +340,7 @@ function SoundLayer({ speaking, pronunciation }) {
   );
 }
 
-function Empty({ title, children }) {
+function Empty({ title, children }: { title: string; children?: React.ReactNode }) {
   return (
     <div className="py-6">
       <p className="text-lg font-semibold tracking-[-0.01em]">{title}</p>
@@ -350,7 +350,7 @@ function Empty({ title, children }) {
 }
 
 /** Strength-First rule: one concrete thing done well, before any polish. */
-function StrengthBlock({ strengths }) {
+function StrengthBlock({ strengths }: { strengths: string[] }) {
   if (!strengths.length) return null;
   const [first, ...rest] = strengths;
   return (
@@ -376,10 +376,10 @@ function StrengthBlock({ strengths }) {
 }
 
 // ---------- card ----------
-export default function FeedbackCard({ feedback, loading, text, level = 'A1' }) {
+export default function FeedbackCard({ feedback, loading, text, level = 'A1' }: { feedback: Feedback | null; loading: boolean; text: string; level?: string }) {
   const [layer, setLayer] = useState('grammar');
-  const [openGrammar, setOpenGrammar] = useState(0);
-  const [openVocab, setOpenVocab] = useState(0);
+  const [openGrammar, setOpenGrammar] = useState<number | null>(0);
+  const [openVocab, setOpenVocab] = useState<number | null>(0);
 
   if (loading)
     return (
@@ -433,7 +433,7 @@ export default function FeedbackCard({ feedback, loading, text, level = 'A1' }) 
     ...(hasSound ? [{ id: 'sound', label: feedback.speaking ? 'Fluency' : 'Pronunciation', icon: Waveform }] : []),
   ];
 
-  function pickMark(i) {
+  function pickMark(i: number) {
     setLayer('grammar');
     setOpenGrammar(i);
   }

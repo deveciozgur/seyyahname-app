@@ -10,7 +10,7 @@ const GAP = 3; // px
  * Reads the analyser directly in a rAF loop (no React state per frame).
  * Newest sound enters on the right; older bars fade as they move left.
  */
-export default function Waveform({ analyser, active, className = '' }) {
+export default function Waveform({ analyser, active, className = '' }: { analyser: AnalyserNode | null; active: boolean; className?: string }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -65,15 +65,16 @@ export default function Waveform({ analyser, active, className = '' }) {
     resize();
 
     // Only read in tick, which runs only when animate (and so analyser) is set.
-    const buf = (analyser ? new Float32Array(analyser.fftSize) : null) as Float32Array;
+    const buf = new Float32Array(analyser?.fftSize ?? 0);
     let raf = 0;
     let last = 0;
     const step = 45; // ms between samples
 
-    const tick = (t) => {
+    const tick = (t: number) => {
       raf = requestAnimationFrame(tick);
       if (t - last < step) return;
       last = t;
+      if (!analyser) return;
       analyser.getFloatTimeDomainData(buf);
       let sum = 0;
       for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];

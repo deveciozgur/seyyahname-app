@@ -1,5 +1,5 @@
 // Word-level diff (LCS). Returns [{type: 'same'|'del'|'add', text}].
-export function wordDiff(before, after, { normalizeWord = (w) => w } = {}) {
+export function wordDiff(before: string, after: string, { normalizeWord = (w: string) => w } = {}) {
   const a = before.split(/\s+/).filter(Boolean);
   const b = after.split(/\s+/).filter(Boolean);
   const n = a.length;
@@ -9,7 +9,7 @@ export function wordDiff(before, after, { normalizeWord = (w) => w } = {}) {
     for (let j = m - 1; j >= 0; j--) dp[i][j] = normalizeWord(a[i]) === normalizeWord(b[j]) ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
 
   const out: { type: string; text: string }[] = [];
-  const push = (type, text) => {
+  const push = (type: string, text: string) => {
     const last = out[out.length - 1];
     if (last && last.type === type) last.text += ` ${text}`;
     else out.push({ type, text });

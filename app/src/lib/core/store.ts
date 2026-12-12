@@ -24,9 +24,6 @@ import { cap, clock, today } from './util.ts';
 import { BANDS, FUNCTIONS, FUNCTION_INFO, LEVELS, SKILLS, bandLevel, nextBand } from '../cefr-data.ts';
 import type { ActivityInput, BandProgress, ErrorInput, FnName, HistoryEvent, Ledger, LedgerRow, Profile, ProfilePatch, ResolvedRow, SrsQueueItem, VocabInput, VocabRow } from './types.ts';
 
-/** The function names as slot keys of a sub-band's progress. */
-const FNS = FUNCTIONS as FnName[];
-
 export { LEVELS, SKILLS, addDays };
 
 // ---------- storage ----------
@@ -189,7 +186,7 @@ function syncLevels(profile: Profile) {
 
 const bandProgress = (profile: Profile, skill: string, band: string): BandProgress => profile.progress?.[skill]?.[band] ?? { transactional: null, interactional: null, evaluative: null, passed: [] };
 const usedAtLevel = (profile: Profile, skill: string, level: string) =>
-  new Set(BANDS.filter((b) => bandLevel(b) === level).flatMap((b) => FNS.map((f) => bandProgress(profile, skill, b)[f]).filter(Boolean)));
+  new Set(BANDS.filter((b) => bandLevel(b) === level).flatMap((b) => FUNCTIONS.map((f) => bandProgress(profile, skill, b)[f]).filter(Boolean)));
 
 // ---------- vocabulary (SM-2 spaced repetition) ----------
 const VOCAB_HEADING = 'Vocabulary Log';
@@ -483,7 +480,7 @@ export async function readSession(date: string) {
 
 const missingFunctions = (profile: Profile, skill: string) => {
   const prog = bandProgress(profile, skill, profile.skill_bands[skill]);
-  return FNS.filter((f) => !prog[f]);
+  return FUNCTIONS.filter((f) => !prog[f]);
 };
 
 /** The next concrete goal: the most frequent pattern plus the skill closest to its next sub-band. */
@@ -584,7 +581,7 @@ type Change = { skill: string; from: string; to: string };
 function assertActivity(a: ActivityInput) {
   if (!SKILLS.includes(a.skill)) throw Object.assign(new Error('Unknown skill'), { status: 400 });
   if (!LEVELS.includes(a.level)) throw Object.assign(new Error('Unknown level'), { status: 400 });
-  if (a.fn && !FUNCTIONS.includes(a.fn)) throw Object.assign(new Error('Unknown function'), { status: 400 });
+  if (a.fn && !(FUNCTIONS as string[]).includes(a.fn)) throw Object.assign(new Error('Unknown function'), { status: 400 });
 }
 
 /**
@@ -615,8 +612,8 @@ function applySubBandProgress(profile: Profile, a: ActivityInput, taskId: string
   let bandChange: Change | null = null;
   let levelChange: Change | null = null;
   let outcome: string;
-  const filled = FNS.filter((f) => prog[f]);
-  if (filled.length === FNS.length && band !== BANDS[BANDS.length - 1]) {
+  const filled = FUNCTIONS.filter((f) => prog[f]);
+  if (filled.length === FUNCTIONS.length && band !== BANDS[BANDS.length - 1]) {
     const to = nextBand(band);
     bandChange = { skill: a.skill, from: band, to };
     if (bandLevel(to) !== current) levelChange = { skill: a.skill, from: current, to: bandLevel(to) };
@@ -631,7 +628,7 @@ function applySubBandProgress(profile: Profile, a: ActivityInput, taskId: string
   } else if (slotFilled && fn) {
     outcome = `${FUNCTION_INFO[fn].label} task cleared at ${band} (${filled.length}/3)`;
   } else {
-    const missing = FNS.filter((f) => !prog[f]).map((f) => FUNCTION_INFO[f].label);
+    const missing = FUNCTIONS.filter((f) => !prog[f]).map((f) => FUNCTION_INFO[f].label);
     outcome = `well done; for ${nextBand(band)} you still need ${missing.join(' and ')} ${current} task${missing.length === 1 ? '' : 's'} (a different task each)`;
   }
   return { band, current, slotFilled, bandChange, levelChange, outcome };
@@ -765,7 +762,7 @@ export const completeActivity = (input: ActivityInput) =>
       outcome,
       canDo,
       curriculum: cur,
-      functions: { band: nowBand, done: FNS.filter((f) => nowProg[f]) },
+      functions: { band: nowBand, done: FUNCTIONS.filter((f) => nowProg[f]) },
       loggedErrors,
       credited: credit.credited,
       resolvedErrors: credit.resolvedNow,

@@ -37,11 +37,11 @@ const OLD_PROFILE = {
   motivation: { daily_streak: 0, total_points: 0, unlocked_milestones: [], confidence_score: 50, level_points: 0, sublevel: 'A1' },
 };
 
-let tmp;
-let store;
-let md;
-let heur;
-let srs;
+let tmp: string;
+let store: typeof import('./store.ts');
+let md: typeof import('./markdown.ts');
+let heur: typeof import('./heuristics.ts');
+let srs: typeof import('./srs.ts');
 
 before(async () => {
   tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'coach-test-'));
@@ -141,7 +141,7 @@ test('reviews update vocabulary.md, srs_queue and today\'s session', async () =>
 });
 
 test('sub-bands: one Transactional, Interactional and Evaluative task each; distinct tasks per level', async () => {
-  const run = (taskId, fn, score = 90, level = 'A1') => store.completeActivity({ skill: 'reading', level, fn, score, taskId, taskTitle: taskId });
+  const run = (taskId: string, fn: string, score = 90, level = 'A1') => store.completeActivity({ skill: 'reading', level, fn, score, taskId, taskTitle: taskId });
   // Moves today's task runs (not the sub-band steps the summary test reads) to an earlier day, so the next run of a
   // task is not a same-day retry.
   const earlierDay = async () => {
@@ -198,7 +198,7 @@ test('session file starts with a 5-line summary including CEFR bands', async () 
 });
 
 test('error ledger: repeat resets streak; 3 later sessions of correct use resolve the pattern', async () => {
-  const write = (response, errors: { category: string; before: string; after: string; rule: string }[] = []) => store.completeActivity({ skill: 'writing', level: 'A1', fn: 'interactional', score: 50, taskId: 'w1', taskTitle: 'w1', response, errors });
+  const write = (response: string, errors: { category: string; before: string; after: string; rule: string }[] = []) => store.completeActivity({ skill: 'writing', level: 'A1', fn: 'interactional', score: 50, taskId: 'w1', taskTitle: 'w1', response, errors });
   const ledgerPath = path.join(tmp, 'error_ledger.md');
   const nextDay = async () => {
     const txt = await fs.readFile(ledgerPath, 'utf8');
@@ -313,8 +313,8 @@ test('profile.json keeps only the most recent history events, so it stays under 
   const history = Array.from({ length: store.HISTORY_LIMIT + 250 }, (_, i) => ({ date: '2026-01-01', event: 'review', n: i }));
   const saved = await store.writeProfile({ ...p, history });
   assert.equal(saved.history.length, store.HISTORY_LIMIT);
-  assert.equal(saved.history[0].n, 250, 'the oldest events are dropped');
-  assert.equal(saved.history.at(-1).n, store.HISTORY_LIMIT + 249, 'the newest event is kept');
+  assert.equal((saved.history[0] as { n?: number }).n, 250, 'the oldest events are dropped');
+  assert.equal((saved.history.at(-1) as { n?: number }).n, store.HISTORY_LIMIT + 249, 'the newest event is kept');
   const onDisk = JSON.parse(await fs.readFile(path.join(tmp, 'profile.json'), 'utf8'));
   assert.equal(onDisk.history.length, store.HISTORY_LIMIT);
   await store.writeProfile({ ...saved, history: p.history }); // later tests start from the earlier history
@@ -343,7 +343,7 @@ test('strength-first and speaking rules', () => {
   const fb = heur.heuristicFeedback({ mode: 'speaking', text: 'um i like football because it is fun she work in a bank', level: 'A1', durationSec: 2 });
   assert.match(fb.strength, /because/);
   assert.ok(fb.grammar.every((g) => !['Capitalization', 'Punctuation'].includes(g.category)));
-  assert.equal(fb.speaking.wpm, null);
+  assert.equal(fb.speaking?.wpm, null);
 });
 
 test('an empty diagnostic object no longer breaks saving, and a short answer switches on Low-Effort Mode', async () => {
@@ -354,12 +354,12 @@ test('an empty diagnostic object no longer breaks saving, and a short answer swi
   p.gamification.struggle_streak = 0;
   await fs.writeFile(file, JSON.stringify(p));
   const r = await store.completeActivity({ skill: 'writing', level: 'A1', fn: 'evaluative', score: 90, taskId: 'w-diag', taskTitle: 'w-diag', response: 'I like it.', minWords: 25, errors: [] });
-  assert.equal(r.profile.diagnostic.stages.writing.status, 'completed');
+  assert.equal(r.profile.diagnostic?.stages.writing?.status, 'completed');
   assert.equal(r.profile.gamification.mode, 'low', 'an answer under 40% of the word target is a fatigue sign');
 });
 
 test('article advice follows the sound, not the letter', () => {
-  const fixes = (t) => heur.analyzeGrammar(t).filter((g) => g.category === 'Articles').map((g) => g.after);
+  const fixes = (t: string) => heur.analyzeGrammar(t).filter((g) => g.category === 'Articles').map((g) => g.after);
   assert.deepEqual(fixes('It was a usual day and a ubiquitous app.'), [], '"you" sound keeps "a"');
   assert.deepEqual(fixes('She has an MBA, an SUV and an X-ray.'), [], 'acronyms are left alone');
   assert.deepEqual(fixes('He is an heir and an honest man.'), [], 'silent h keeps "an"');
