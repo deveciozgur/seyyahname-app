@@ -3,13 +3,32 @@
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
+// In the browser "now" is the learner's own clock. The server may run on UTC, so where it runs the coaching logic
+// (lib/server/coach.ts) it names the learner's time zone here; only "now" follows it, a given date keeps its own fields.
+let zone: string | null = null;
+export function setTimeZone(timeZone: string | null) {
+  zone = timeZone;
+}
+
 /** The local calendar day as YYYY-MM-DD (the learner's day, not UTC): session files, backups, SRS dates. */
-export function today(d = new Date()): string {
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+export function today(d?: Date): string {
+  if (!d && zone) return dayIn(zone);
+  const t = d ?? new Date();
+  return `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`;
 }
 
 /** Local time as HH:MM. */
-export const clock = (d = new Date()) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+export function clock(d?: Date): string {
+  const t = d ?? new Date();
+  if (!d && zone) {
+    try {
+      return new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(t);
+    } catch {
+      /* unknown zone: the process's local time */
+    }
+  }
+  return `${pad(t.getHours())}:${pad(t.getMinutes())}`;
+}
 
 /**
  * The calendar day (YYYY-MM-DD) in a time zone, for the server: it may run on UTC while the learner lives in another
@@ -19,7 +38,7 @@ export function dayIn(timeZone: string, d = new Date()): string {
   try {
     return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
   } catch {
-    return today(d);
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   }
 }
 

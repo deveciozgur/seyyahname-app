@@ -6,7 +6,7 @@ import * as store from '@/lib/core/store';
 import { generateFeedback } from '@/lib/core/feedback';
 import { createMutator } from '@/lib/core/mutator';
 import { readChatEvents } from '@/lib/core/chat-events';
-import { CSRF_HEADER, CSRF_VALUE, type AuthStatus, type ChatMessage, type ChatRequest, type FeedbackRequest, type FeedbackResponse, type LearnerSummary, type LearnersResponse, type VerifyResponse } from '@/lib/api-contract';
+import { CSRF_HEADER, CSRF_VALUE, type AuthStatus, type CoachOp, type CoachResponse, type ChatMessage, type ChatRequest, type FeedbackRequest, type FeedbackResponse, type LearnerSummary, type LearnersResponse, type VerifyResponse } from '@/lib/api-contract';
 import { ApiError, LOCKED_EVENT, RemoteFS, request } from '@/lib/remote-fs';
 import { verifyPin } from '@/lib/auth-client';
 import type { ActivityInput, FeedbackInput, VocabInput } from '@/lib/core/types';
@@ -24,6 +24,18 @@ const ready = () => (files.loaded ? Promise.resolve() : (loading ??= files.load(
 // One operation at a time, saved after it runs; a 409 reloads and replays it, any other failure rolls the
 // in-memory files back so a retry applies it once (lib/core/mutator.ts).
 const mutate = createMutator(files, ready, (err) => err instanceof ApiError && err.status === 409);
+
+/**
+ * An action the server runs on its own copy of the files (POST /api/coach): it answers with the result and the
+ * files it changed, which replace this tab's copies. It waits in the same queue as the saves.
+ */
+const remote = <T>(op: CoachOp, args: unknown) =>
+  mutate(async () => {
+    const r = await request<CoachResponse<T>>('/api/coach', { body: { op, args } });
+    if (!files.apply(r)) await files.load();
+    return r.result;
+  });
+type Stored<F extends (...args: never[]) => unknown> = Awaited<ReturnType<F>>;
 
 const read = async <T>(op: () => Promise<T>): Promise<T> => {
   await ready();
@@ -86,17 +98,16 @@ export const api = {
 
   profile: () => read(() => store.readProfile()),
   /** Adds or removes one interest on the latest saved profile (a merge, so nothing else is overwritten). */
-  toggleInterest: (theme: string) =>
-    mutate(async () => {
-      const interests: string[] = (await store.readProfile()).interests ?? [];
-      return store.updateProfile({ interests: interests.includes(theme) ? interests.filter((t) => t !== theme) : [...interests, theme] });
-    }),
+  toggleInterest: async (theme: string) => {
+    const on = !((await read(() => store.readProfile())).interests ?? []).includes(theme);
+    return remote<Stored<typeof store.updateProfile>>('setInterest', { theme, on });
+  },
   vocabulary: () => read(() => store.readVocabulary()),
-  addVocabulary: (entries: VocabInput | VocabInput[]) => mutate(() => store.appendVocabulary(Array.isArray(entries) ? entries : [entries])),
+  addVocabulary: (entries: VocabInput | VocabInput[]) => remote<Stored<typeof store.appendVocabulary>>('addVocabulary', { entries: Array.isArray(entries) ? entries : [entries] }),
   /** At most 6 due words for the warm-up (CLAUDE.md section 1); the Vault review may go through 50. */
   dueVocabulary: (scope: 'warmup' | 'vault' = 'warmup') => read(() => store.dueVocabulary(scope === 'vault' ? 50 : 6)),
   /** grade: SM-2 quality 0-5, or again | hard | good | easy */
-  reviewVocabulary: (original: string, grade: string | number) => mutate(() => store.reviewVocabulary(original, grade)),
+  reviewVocabulary: (original: string, grade: string | number) => remote<Stored<typeof store.reviewVocabulary>>('review', { original, grade }),
   errors: () => read(() => store.readErrors()),
   sessions: () => read(() => store.listSessions()),
   session: (date: string) => read(() => store.readSession(date)),
@@ -104,8 +115,8 @@ export const api = {
   completeActivity: (payload: ActivityInput) => mutate(() => store.completeActivity(payload)),
   quickPlay: (payload: { correct: number; total: number; theme?: string | null }) => mutate(() => store.completeQuickPlay(payload)),
   /** Words and polish patterns the learner chose to keep from a coach chat reply. */
-  saveFromChat: (save: ChatSave) => mutate(() => store.saveFromChat(save)),
-  setMode: (mode: string) => mutate(() => store.setMode(mode)),
+  saveFromChat: (save: ChatSave) => remote<Stored<typeof store.saveFromChat>>('saveFromChat', save),
+  setMode: (mode: string) => remote<Stored<typeof store.setMode>>('setMode', { mode }),
   loot: () => read(() => store.dailyLoot()),
 };
 

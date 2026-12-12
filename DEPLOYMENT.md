@@ -8,7 +8,7 @@ Seyyahname runs as a single Node.js server: the pages, the lock screen, the data
 |---|---|---|
 | Interface | `app/src/app/(coach)/*`, `/unlock` | Next.js App Router pages. The coaching logic (SM-2, sub-bands, curriculum, error ledger) runs in the browser. |
 | Gate | `app/src/proxy.ts` | Without a session, every page redirects to `/unlock`. |
-| API | `/api/auth`, `/api/state`, `/api/feedback`, `/api/chat`, `/api/backup`, `/api/restore`, `/api/health` | PIN → JWT session cookie; atomic reads and writes of the data files; Gemini JSON feedback and streaming chat; backup download and restore; a public health check. |
+| API | `/api/auth`, `/api/state`, `/api/coach`, `/api/learners`, `/api/feedback`, `/api/chat`, `/api/backup`, `/api/restore`, `/api/health` | PIN → JWT session cookie; atomic reads and writes of the data files; Gemini JSON feedback and streaming chat; backup download and restore; a public health check. |
 | Rules | `CLAUDE.md` | Copied into `.next/standalone/` at build time and sent to Gemini as the system instruction. |
 | Data | `DATA_DIR` (default `app/data/`) | `profile.json`, `vocabulary.md`, `error_ledger.md`, `sessions/`, plus `.version` (save counter), `.lock` (brief, during a save), `.commit.json` (only while a save is being written; finished on the next start if the server stopped mid-save), `.limits.json` (PIN lockouts and the day's AI call count; safe to delete, which resets both) and `backups/`. Created from templates on the server's first request; a file that disappears while the server runs is reported (503, server log) instead of being silently recreated empty. |
 

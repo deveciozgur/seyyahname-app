@@ -15,6 +15,10 @@ Notable changes to Seyyahname. Newest first; dates are YYYY-MM-DD.
   update). "Sign out other devices" ends an added learner's own sessions; on the owner's account it ends everyone's.
 - AI limit: once learners are added, one learner may use at most half of `AI_DAILY_LIMIT` in 24 hours.
 - A browser that another learner used last drops that learner's chat and drafts before showing anything.
+- Server-side actions (ARCH-1, stage 2a): card reviews, new words, chat saves, the practice mode and interests now
+  run on the server (`POST /api/coach`, `app/src/lib/server/coach.ts`). The browser sends what happened; the server
+  runs the same core logic on the signed-in learner's files, sets the dates in `APP_TZ` and writes the files. Tasks
+  and quick play still save from the browser (`PUT /api/state`) until stages 2b and 2c.
 
 ### Coach chat
 - "Save to vault" (ARCH-2): when a chat reply teaches a word or polishes a slip, the coach ends it with a hidden

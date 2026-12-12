@@ -2,7 +2,7 @@
 // store, and written back (PUT /api/state) after every operation. A version number guards against two
 // devices overwriting each other: on a conflict the store reloads and re-runs.
 
-import { CSRF_HEADER, CSRF_VALUE, type ApiErrorBody, type SaveRequest, type SaveResponse, type SessionPayload, type StatePayload } from './api-contract';
+import { CSRF_HEADER, CSRF_VALUE, type ApiErrorBody, type CoachResponse, type SaveRequest, type SaveResponse, type SessionPayload, type StatePayload } from './api-contract';
 import type { StateFS } from './core/store';
 
 /** Fired when the session has expired; the app shell sends the visitor to /unlock. */
@@ -91,6 +91,18 @@ export class RemoteFS implements StateFS {
 
   async list(dir: string) {
     return dir === 'sessions' ? [...this.sessions] : [];
+  }
+
+  /**
+   * Takes the files a server-side action changed (POST /api/coach). False when this copy is not the version the
+   * action ran on (another device saved in between): the caller reloads instead.
+   */
+  apply(r: Pick<CoachResponse, 'base' | 'version' | 'files' | 'sessions'>): boolean {
+    if (!this.loaded || this.version !== r.base || this.dirty.size) return false;
+    for (const [name, content] of Object.entries(r.files)) this.files.set(name, content);
+    this.sessions = new Set(r.sessions);
+    this.version = r.version;
+    return true;
   }
 
   /** Writes every changed file in one request. Throws ApiError 409 if another device saved first. */

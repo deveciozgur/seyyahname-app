@@ -47,6 +47,10 @@ here instead; this file is read by Claude Code only.
   `DATA_DIR/learners/<id>/` and are listed in `DATA_DIR/learners.json` (`app/src/lib/server/learners.ts`).
 - Every route takes the learner from `assertAuthenticated(req)` and passes it to `storage(who.learner)` and
   `assertAiQuota(who.learner)`: a new route must do the same, never call `storage()` bare for learner data.
+- `POST /api/coach` runs `lib/core/store.ts` on the server (`lib/server/coach.ts`): the store finds the request's
+  files through `AsyncLocalStorage`, and "now" follows `APP_TZ` there. A new server-side action is added to
+  `COACH_OPS` (`api-contract.ts`) and `OPS` (`coach.ts`), with its input checked there, and called from `api.ts`
+  with `remote()`. An action must be safe to repeat (a lost response is retried).
 
 ## Local development
 

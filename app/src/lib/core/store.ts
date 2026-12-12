@@ -38,13 +38,18 @@ export interface StateFS {
   list(dir: string): Promise<string[]>;
 }
 
-let FS: StateFS | null = null;
-export function useFileSystem(fs: StateFS) {
+let FS: StateFS | (() => StateFS | undefined) | null = null;
+/**
+ * Where the files live. The browser and the tests pass one adapter. The server passes a function that returns the
+ * adapter of the request being handled (one learner's files), because one process serves every learner.
+ */
+export function useFileSystem(fs: StateFS | (() => StateFS | undefined)) {
   FS = fs;
 }
 const storage = (): StateFS => {
-  if (!FS) throw new Error('No storage configured: call useFileSystem() first');
-  return FS;
+  const fs = typeof FS === 'function' ? FS() : FS;
+  if (!fs) throw new Error('No storage configured: call useFileSystem() first');
+  return fs;
 };
 
 export const MASTERY_THRESHOLD = 80;

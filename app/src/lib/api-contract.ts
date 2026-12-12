@@ -32,6 +32,16 @@ export type LearnerSummary = { id: string; name: string; createdAt: string };
 export type LearnersResponse = { learners: LearnerSummary[]; max: number; minPinLength: number };
 export type LearnerRequest = { id?: string; name?: string; pin?: string };
 
+// POST /api/coach {op, args}: a coaching action the server runs on the signed-in learner's files (lib/server/coach.ts)
+export const COACH_OPS = ['review', 'addVocabulary', 'saveFromChat', 'setMode', 'setInterest'] as const;
+export type CoachOp = (typeof COACH_OPS)[number];
+export type CoachRequest = { op: CoachOp; args: unknown };
+/**
+ * `files` are the files the action changed, `version` the version after it and `base` the version it ran on: a
+ * browser whose copy is at `base` applies `files`; any other browser reloads.
+ */
+export type CoachResponse<T = unknown> = { result: T; base: number; version: number; files: Record<string, string>; sessions: string[] };
+
 // POST /api/feedback
 export type FeedbackRequest = { prompt: string; schema?: Record<string, unknown> };
 export type FeedbackResponse = { text: string; model: string };

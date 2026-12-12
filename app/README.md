@@ -81,6 +81,7 @@ browser                                   Node server (one process)
 app/(coach)/* pages, CoachShell           proxy.ts            no session → /unlock
 src/lib/core/store (coach logic) ──GET──▶ /api/state          files + version
           │ RemoteFS (in memory)  ──PUT──▶ /api/state          atomic write (.tmp → rename), lock, 409 on conflict
+reviews, words, mode, interests   ──POST─▶ /api/coach          the server runs the core logic and writes the files
 FeedbackCard                      ──POST─▶ /api/feedback       Gemini JSON (@google/genai)
 ChatProvider                      ──POST─▶ /api/chat           Gemini stream → text/event-stream
 Gatekeeper (/unlock)              ──POST─▶ /api/auth           PIN → JWT cookie (HttpOnly, SameSite=Lax, Secure)
