@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { api } from '@/api';
 import type { TaskAnswers } from '@/lib/api-contract';
-import type { ActivityInput, Profile } from '@/lib/core/types';
+import type { Profile } from '@/lib/core/types';
 
 /** What a save tells the shell: the new profile, and a curriculum Level Up when there was one. */
 export type Saved = { profile?: Profile; curriculum?: { levelUp?: { from: string; to: string } | null } };
@@ -15,7 +15,7 @@ export type ModuleProps<T> = { level: string; tasks: T[]; onActivitySaved?: OnSa
  * send it again without redoing the task (or calling Gemini again).
  */
 /** What the server-side save of an activity returns: the receipt the modules show. */
-export type ActivityResult = Awaited<ReturnType<typeof api.completeActivity>>;
+export type ActivityResult = Awaited<ReturnType<typeof api.completeTask>>;
 
 export function useActivity(onActivitySaved?: (result: ActivityResult) => void) {
   const [result, setResult] = useState<ActivityResult | null>(null);
@@ -47,14 +47,17 @@ export function useActivity(onActivitySaved?: (result: ActivityResult) => void) 
     setPending(null);
   };
 
-  /** A writing or speaking task: the browser has the feedback and sends the finished activity. */
-  const save = (payload: ActivityInput) => run(() => api.completeActivity(payload));
+  /** A writing or speaking task: the server saved it together with the feedback; this shows its receipt. */
+  const done = (r: ActivityResult) => {
+    setResult(r);
+    onActivitySaved?.(r);
+  };
   /** A reading or listening task: the browser sends the answers and the server grades them. */
   const saveTask = (task: TaskAnswers) => run(() => api.completeTask(task));
 
   const retry = pending && error ? () => run(pending) : undefined;
 
-  return { save, saveTask, reset, retry, result, error, saving };
+  return { done, saveTask, reset, retry, result, error, saving };
 }
 
 export function readStored(key: string, fallback: string): string {

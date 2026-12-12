@@ -5,7 +5,7 @@ import { motion } from 'motion/react';
 import { Microphone, Stop, MagicWand, ArrowCounterClockwise, ArrowRight, WarningCircle, Play, Pause, Lightbulb } from '@phosphor-icons/react';
 import { api } from '@/api';
 import { useActivity, type ModuleProps } from '@/lib/useActivity';
-import FeedbackCard, { feedbackToActivity } from './FeedbackCard';
+import FeedbackCard from './FeedbackCard';
 import Waveform from './Waveform';
 import { Button, Panel, SaveReceipt, TaskPicker, TaskTitle, Hint } from './ui';
 import type { Feedback, SpeakingTask } from '@/lib/core/types';
@@ -187,9 +187,6 @@ export default function SpeakingModule({ level, tasks, onActivitySaved, passedId
   // The frustration shield halves the target time.
   const targetSec = shield ? Math.ceil(task.targetSec / 2) : task.targetSec;
   const progress = Math.min(1, r.elapsed / targetSec);
-  // Word target: a slow 30 words a minute over the target time. Feedback scores a shorter answer lower (offline and
-  // in the Gemini prompt), and the fatigue check compares against it.
-  const minWords = Math.max(5, Math.round(targetSec / 2));
 
   async function analyze() {
     r.stop();
@@ -199,21 +196,10 @@ export default function SpeakingModule({ level, tasks, onActivitySaved, passedId
     activity.reset();
     try {
       const durationSec = Math.round(r.elapsed) || null;
-      const fb = await api.feedback({ mode: 'speaking', text: transcript, level, durationSec, task: { title: task.title, prompt: task.prompt, grammarFocus: task.grammarFocus, minWords, maxWords: minWords * 4 } });
+      // The server finds the task, writes the feedback and saves the activity with that feedback's score.
+      const { feedback: fb, ...saved } = await api.submitTask({ skill: 'speaking', taskId: task.id, text: transcript, durationSec });
       setFeedback(fb);
-      await activity.save({
-        skill: 'speaking',
-        level,
-        score: fb.score,
-        taskId: task.id,
-        fn: task.fn,
-        targetCanDo: task.targetCanDo,
-        taskTitle: task.title,
-        response: transcript,
-        minWords,
-        summary: `${fb.summary} (estimated ${fb.estimatedLevel}; ${fb.speaking?.wordCount ?? 0} words in ${durationSec ?? '?'}s${fb.speaking?.wpm ? `, ${fb.speaking.wpm} wpm` : ''}; ${fb.source} feedback)`,
-        ...feedbackToActivity(fb),
-      });
+      activity.done(saved);
     } catch (e) {
       setError(e.message);
     } finally {

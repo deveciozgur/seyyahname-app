@@ -145,6 +145,65 @@ test('a quick-play round is counted on the server from the picks', async () => {
   assert.equal((await run('quickPlay', { correct: 5, total: 5 })).status, 400);
 });
 
+test('writing and speaking: the server finds the task, writes the feedback and saves its score', async () => {
+  const feedback = await import('../../app/api/feedback/route.ts');
+  const { BANKS } = await import('../../data/tasks.ts');
+  const send = (body: unknown, as = cookie) => feedback.POST(req('/api/feedback', { body, cookie: as }));
+  const task = BANKS.writing.A1[0];
+  const text = 'Hello. My name is Ali and I am from Izmir. I am a teacher. I like football and music because they are fun.';
+
+  assert.equal((await feedback.POST(req('/api/feedback', { body: { skill: 'writing', taskId: task.id, text } }))).status, 401);
+  assert.equal((await feedback.POST(req('/api/feedback', { body: { skill: 'writing', taskId: task.id, text }, cookie, headers: {} }))).status, 403);
+  assert.equal((await send({ skill: 'writing', taskId: 'no-such-task', text })).status, 400);
+  assert.equal((await send({ skill: 'writing', taskId: task.id, text: '   ' })).status, 400);
+  assert.equal((await send({ skill: 'reading', taskId: BANKS.reading.A1[0].id, text })).status, 400);
+
+  // No Gemini key here: the offline rules write the feedback. A score, level or summary from the browser is not used.
+  const res = await (await send({ skill: 'writing', taskId: task.id, text, score: 100, level: 'C2', summary: 'made up', errors: [], canDoIds: ['A1.1-CD3'] })).json();
+  const fb = res.result.feedback;
+  const last = res.result.profile.history.at(-1);
+  assert.equal(fb.source, 'heuristic');
+  assert.deepEqual([last.skill, last.level, last.score, last.task_id], ['writing', 'A1', fb.score, task.id]);
+  assert.ok(res.version > res.base && res.files['profile.json'], 'the changed files come back for this tab');
+  assert.match(res.files[`sessions/${dayIn('Europe/Istanbul')}.md`], /heuristic feedback/);
+
+  // Roadmap practice is built from the curriculum on the server too, at its band's level.
+  const { SUB_BANDS, practiceTask } = await import('../core/curriculum.ts');
+  const b1 = SUB_BANDS.find((b) => b.id === 'B1.1')!;
+  const scenario = practiceTask(b1.id, 'scenario', b1.speaking_scenarios[0].id, 'speaking')!;
+  const spoken = await (await send({ skill: 'speaking', taskId: scenario.id, text: 'I think it is a good idea because we can save time and money.', durationSec: 20 })).json();
+  const entry = spoken.result.profile.history.at(-1);
+  assert.deepEqual([entry.skill, entry.level, entry.task_id], ['speaking', 'B1', scenario.id]);
+  assert.ok(spoken.result.feedback.speaking, 'speaking feedback carries the pace');
+  assert.equal((await send({ skill: 'speaking', taskId: 'cur-nothing-speaking', text })).status, 400);
+});
+
+test('with a model, its score and confirmed Can-Dos are saved; ids it was not offered are dropped', async () => {
+  const { runWrittenTask } = await import('./coach.ts');
+  const { storage } = await import('./http.ts');
+  const { BANKS } = await import('../../data/tasks.ts');
+  const task = BANKS.writing.A1[1];
+  const prompts: string[] = [];
+  const ask = async ({ prompt }: { prompt: string }) => {
+    prompts.push(prompt);
+    return { model: 'fake', text: JSON.stringify({ strengths: ['"I am" is right.'], recast: 'x', score: 91, estimatedLevel: 'A2', summary: 'Nice.', grammar: [{ before: 'I has', after: 'I have', rule: 'have with I', category: 'Grammar' }], vocabulary: [], tone: {}, pronunciation: [], can_do_ids: ['A1.1-CD3', 'C2.2-CD1'] }) };
+  };
+  const text = Array(12).fill('I has a small house in Izmir and I like it.').join(' ');
+  const res = await runWrittenTask(storage(), { skill: 'writing', taskId: task.id, text }, ask);
+  assert.equal(prompts.length, 1);
+  assert.ok(prompts[0].includes(task.prompt) && prompts[0].includes('I has a small house'), 'the prompt is built from the server copy of the task');
+  assert.deepEqual([res.result.feedback.source, res.result.feedback.score], ['gemini', 91]);
+  assert.equal(res.result.profile.history.at(-1)?.score, 91);
+  assert.ok(!(res.result.feedback.can_do_ids ?? []).includes('C2.2-CD1'));
+  assert.match(res.files['error_ledger.md'], /I has/);
+
+  // The learner left before the answer came: nothing is saved.
+  const gone = AbortSignal.abort();
+  const before = (await storage().read()).version;
+  await assert.rejects(runWrittenTask(storage(), { skill: 'writing', taskId: task.id, text }, ask, gone));
+  assert.equal((await storage().read()).version, before);
+});
+
 test('on the server "now" follows the learner\'s time zone; a given date keeps its own fields', () => {
   const given = new Date(2026, 0, 5, 23, 30);
   try {

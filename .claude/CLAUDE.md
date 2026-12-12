@@ -51,6 +51,10 @@ here instead; this file is read by Claude Code only.
   files through `AsyncLocalStorage`, and "now" follows `APP_TZ` there. A new server-side action is added to
   `COACH_OPS` (`api-contract.ts`) and `OPS` (`coach.ts`), with its input checked there, and called from `api.ts`
   with `remote()`. An action must be safe to repeat (a lost response is retried).
+- The browser's copy of the files is read-only (`RemoteFS.write` throws; `PUT /api/state` answers 410). Reading,
+  listening and quick play are graded by the `task` and `quickPlay` actions (`lib/core/grading.ts`); writing and
+  speaking go to `POST /api/feedback` (`runWrittenTask` in `coach.ts`), which writes the feedback and saves the task.
+  A route never takes a score, a level, a prompt or file contents from the client.
 
 ## Local development
 

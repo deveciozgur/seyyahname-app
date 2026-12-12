@@ -2,7 +2,7 @@
 // store, and written back (PUT /api/state) after every operation. A version number guards against two
 // devices overwriting each other: on a conflict the store reloads and re-runs.
 
-import { CSRF_HEADER, CSRF_VALUE, type ApiErrorBody, type CoachResponse, type SaveRequest, type SaveResponse, type SessionPayload, type StatePayload } from './api-contract';
+import { CSRF_HEADER, CSRF_VALUE, type ApiErrorBody, type CoachResponse, type SessionPayload, type StatePayload } from './api-contract';
 import type { StateFS } from './core/store';
 
 /** Fired when the session has expired; the app shell sends the visitor to /unlock. */
@@ -38,12 +38,11 @@ export async function request<T>(path: string, init: { method?: 'GET' | 'POST' |
   return data as T;
 }
 
-export type RemoteFSSnapshot = { files: Map<string, string>; sessions: Set<string>; dirty: Set<string>; version: number; loaded: boolean };
+export type RemoteFSSnapshot = { files: Map<string, string>; sessions: Set<string>; version: number; loaded: boolean };
 
 export class RemoteFS implements StateFS {
   private files = new Map<string, string>();
   private sessions = new Set<string>();
-  private dirty = new Set<string>();
   private version = 0;
   loaded = false;
 
@@ -51,24 +50,18 @@ export class RemoteFS implements StateFS {
     const s = await request<StatePayload>('/api/state');
     this.files = new Map(Object.entries(s.files));
     this.sessions = new Set(s.sessions);
-    this.dirty.clear();
     this.version = s.version;
     this.loaded = true;
   }
 
-  get hasUnsaved() {
-    return this.dirty.size > 0;
-  }
-
   /** A copy of the in-memory state, so an operation whose save fails can be rolled back (see api.ts mutate). */
   snapshot(): RemoteFSSnapshot {
-    return { files: new Map(this.files), sessions: new Set(this.sessions), dirty: new Set(this.dirty), version: this.version, loaded: this.loaded };
+    return { files: new Map(this.files), sessions: new Set(this.sessions), version: this.version, loaded: this.loaded };
   }
 
   restore(s: RemoteFSSnapshot) {
     this.files = new Map(s.files);
     this.sessions = new Set(s.sessions);
-    this.dirty = new Set(s.dirty);
     this.version = s.version;
     this.loaded = s.loaded;
   }
@@ -82,11 +75,9 @@ export class RemoteFS implements StateFS {
     return content;
   }
 
-  async write(name: string, content: string) {
-    this.files.set(name, content);
-    this.dirty.add(name);
-    const m = /^sessions\/(.+)$/.exec(name);
-    if (m) this.sessions.add(m[1]);
+  /** This copy is read-only: every change is an action the server runs (POST /api/coach, POST /api/feedback). */
+  async write(name: string): Promise<void> {
+    throw new Error(`The browser does not write ${name}; the server does.`);
   }
 
   async list(dir: string) {
@@ -98,19 +89,13 @@ export class RemoteFS implements StateFS {
    * action ran on (another device saved in between): the caller reloads instead.
    */
   apply(r: Pick<CoachResponse, 'base' | 'version' | 'files' | 'sessions'>): boolean {
-    if (!this.loaded || this.version !== r.base || this.dirty.size) return false;
+    if (!this.loaded || this.version !== r.base) return false;
     for (const [name, content] of Object.entries(r.files)) this.files.set(name, content);
     this.sessions = new Set(r.sessions);
     this.version = r.version;
     return true;
   }
 
-  /** Writes every changed file in one request. Throws ApiError 409 if another device saved first. */
-  async flush() {
-    if (!this.dirty.size) return;
-    const body: SaveRequest = { version: this.version, files: Object.fromEntries([...this.dirty].map((n) => [n, this.files.get(n) ?? ''])) };
-    const { version } = await request<SaveResponse>('/api/state', { method: 'PUT', body });
-    this.version = version;
-    this.dirty.clear();
-  }
+  /** Nothing to send: the server writes the files itself. Kept for the operation queue (lib/core/mutator.ts). */
+  async flush() {}
 }

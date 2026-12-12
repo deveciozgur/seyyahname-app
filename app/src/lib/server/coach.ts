@@ -11,6 +11,10 @@ import type { ActivityInput, ListeningTask, ReadingTask, VocabInput } from '../c
 import { gradeListening, gradeQuickPlay, gradeReading, type Answer, type QuickPick } from '../core/grading.ts';
 import { BANKS, type BankTask } from '../../data/tasks.ts';
 import { QUICK_ITEMS } from '../../data/quick-play.ts';
+import { bandLevel } from '../cefr-data.ts';
+import { SUB_BANDS, practiceTask } from '../core/curriculum.ts';
+import { feedbackToActivity, generateFeedback, type AskJson } from '../core/feedback.ts';
+import { shieldOn } from '../core/motivation.ts';
 import { setTimeZone } from '../core/util.ts';
 import type { Storage } from './storage.ts';
 
@@ -130,11 +134,16 @@ const OPS: Record<CoachOp, (args: Record<string, unknown>) => Promise<unknown>> 
  */
 export async function runCoachOp(st: Storage, op: unknown, args: unknown): Promise<CoachResponse> {
   if (typeof op !== 'string' || !(COACH_OPS as readonly string[]).includes(op)) throw new CoachError('Unknown action.');
+  return runOnFiles(st, () => OPS[op as CoachOp](obj(args)));
+}
+
+/** Runs one action on the latest files and saves what it changed; a save that lost a race runs it again. */
+async function runOnFiles<T>(st: Storage, action: () => Promise<T>): Promise<CoachResponse<T>> {
   setTimeZone(process.env.APP_TZ?.trim() || 'Europe/Istanbul');
   for (let attempt = 0; ; attempt++) {
     const snap = await st.read();
     const files = snapshotFS(snap, st);
-    const result = await current.run(files.fs, () => OPS[op as CoachOp](obj(args)));
+    const result = await current.run(files.fs, action);
     const changed = files.changed();
     if (!Object.keys(changed).length) return { result, base: snap.version, version: snap.version, files: {}, sessions: snap.sessions };
     try {
@@ -144,4 +153,74 @@ export async function runCoachOp(st: Storage, op: unknown, args: unknown): Promi
       if (err?.status !== 409 || attempt >= 3) throw err;
     }
   }
+}
+
+const countWords = (t: string) => (t.trim() ? t.trim().split(/\s+/).length : 0);
+
+/** A writing or speaking task by id: from the task bank, or built from the curriculum (roadmap practice, `cur-…`). */
+function findWrittenTask(skill: 'writing' | 'speaking', id: unknown): { level: string; task: BankTask } {
+  if (typeof id !== 'string') throw new CoachError('Unknown task.');
+  const tail = `-${skill}`;
+  if (id.startsWith('cur-') && id.endsWith(tail)) {
+    const ref = id.slice('cur-'.length, -tail.length);
+    for (const band of SUB_BANDS) {
+      const kind = band.speaking_scenarios.some((x) => x.id === ref) ? 'scenario' : band.grammar_targets.some((x) => x.id === ref) ? 'grammar' : null;
+      const task = kind && practiceTask(band.id, kind, ref, skill);
+      if (task) return { level: bandLevel(band.id), task: task as unknown as BankTask };
+    }
+    throw new CoachError('Unknown task.');
+  }
+  return findTask(skill, id);
+}
+
+/**
+ * A finished writing or speaking task (POST /api/feedback): the server finds the task, writes the feedback
+ * (Gemini through `ask`, or the offline rules without it) and saves the activity with that feedback's score.
+ * The browser sends only the task id and the learner's words.
+ */
+export async function runWrittenTask(st: Storage, raw: unknown, ask: AskJson | null, signal?: AbortSignal) {
+  const a = obj(raw);
+  const skill = a.skill === 'writing' || a.skill === 'speaking' ? a.skill : null;
+  if (!skill) throw new CoachError('Only writing and speaking tasks get feedback here.');
+  const { level, task } = findWrittenTask(skill, a.taskId);
+  const text = typeof a.text === 'string' ? a.text.trim().slice(0, 12000) : '';
+  if (!text) throw new CoachError('Write or say your answer first.');
+  const durationSec = skill === 'speaking' && typeof a.durationSec === 'number' && a.durationSec > 0 ? Math.min(3600, Math.round(a.durationSec)) : null;
+
+  // The feedback is written once, on the files as they are now; only the save below is repeated after a lost race.
+  setTimeZone(process.env.APP_TZ?.trim() || 'Europe/Istanbul');
+  const before = snapshotFS(await st.read(), st);
+  const { feedback, minWords } = await current.run(before.fs, async () => {
+    if (skill === 'writing') {
+      return { minWords: task.minWords as number | undefined, feedback: await generateFeedback({ mode: skill, text, level, task: { title: task.title, prompt: task.prompt, minWords: task.minWords, maxWords: task.maxWords, register: task.register, grammarFocus: task.grammarFocus } }, ask) };
+    }
+    // The frustration shield halves the speaking target (see SpeakingModule).
+    // Word target: a slow 30 words a minute over the target time. Feedback scores a shorter answer lower (offline
+    // and in the Gemini prompt), and the fatigue check compares against it.
+    const targetSec = shieldOn(await store.readProfile()) ? Math.ceil(task.targetSec / 2) : task.targetSec;
+    const min = Math.max(5, Math.round(targetSec / 2));
+    return { minWords: min, feedback: await generateFeedback({ mode: skill, text, level, durationSec, task: { title: task.title, prompt: task.prompt, grammarFocus: task.grammarFocus, minWords: min, maxWords: min * 4 } }, ask) };
+  });
+  // The learner left before the feedback was ready: nothing they have not seen is saved.
+  if (signal?.aborted) throw new CoachError('The request was canceled.');
+
+  const activity: ActivityInput = {
+    skill,
+    level,
+    score: feedback.score,
+    taskId: task.id,
+    fn: task.fn,
+    targetCanDo: task.targetCanDo,
+    taskTitle: task.title,
+    response: text,
+    // For the fatigue check: an answer under 40% of the word target switches on Low-Effort Mode (CLAUDE.md 1).
+    minWords,
+    summary:
+      skill === 'writing'
+        ? `${feedback.summary} (estimated ${feedback.estimatedLevel}, ${countWords(text)} words, ${feedback.source} feedback)`
+        : `${feedback.summary} (estimated ${feedback.estimatedLevel}; ${feedback.speaking?.wordCount ?? 0} words in ${durationSec ?? '?'}s${feedback.speaking?.wpm ? `, ${feedback.speaking.wpm} wpm` : ''}; ${feedback.source} feedback)`,
+    ...feedbackToActivity(feedback),
+  };
+  const saved = await runOnFiles(st, () => store.completeActivity(activity));
+  return { ...saved, result: { ...saved.result, feedback } };
 }

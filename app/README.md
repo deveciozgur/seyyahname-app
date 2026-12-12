@@ -79,10 +79,9 @@ Environment variables (hosting panel, or `app/.env` / `.env.local`). Template: `
 browser                                   Node server (one process)
 ──────────────────────────────            ─────────────────────────────────────────────────
 app/(coach)/* pages, CoachShell           proxy.ts            no session → /unlock
-src/lib/core/store (coach logic) ──GET──▶ /api/state          files + version
-          │ RemoteFS (in memory)  ──PUT──▶ /api/state          atomic write (.tmp → rename), lock, 409 on conflict
+RemoteFS (read-only copy)        ──GET──▶ /api/state          files + version
 reviews, words, reading, listening ─POST─▶ /api/coach          the server grades, runs the core logic and writes the files
-FeedbackCard                      ──POST─▶ /api/feedback       Gemini JSON (@google/genai)
+writing, speaking                 ──POST─▶ /api/feedback       the server writes the feedback (Gemini or offline rules) and saves the task
 ChatProvider                      ──POST─▶ /api/chat           Gemini stream → text/event-stream
 Gatekeeper (/unlock)              ──POST─▶ /api/auth           PIN → JWT cookie (HttpOnly, SameSite=Lax, Secure)
 ```

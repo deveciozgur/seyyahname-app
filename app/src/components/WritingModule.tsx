@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { PaperPlaneRight, ArrowCounterClockwise, ArrowRight, Lightbulb } from '@phosphor-icons/react';
 import { api } from '@/api';
 import { readStored, useActivity, writeStored, type ModuleProps } from '@/lib/useActivity';
-import FeedbackCard, { feedbackToActivity } from './FeedbackCard';
+import FeedbackCard from './FeedbackCard';
 import { Button, Panel, SaveReceipt, TaskPicker, TaskTitle, Hint } from './ui';
 import type { Feedback, WritingTask } from '@/lib/core/types';
 
@@ -43,22 +43,10 @@ export default function WritingModule({ level, tasks, onActivitySaved, passedIds
     setSubmitted(text);
     activity.reset();
     try {
-      const fb = await api.feedback({ mode: 'writing', text, level, task: { title: task.title, prompt: task.prompt, minWords: task.minWords, maxWords: task.maxWords, register: task.register, grammarFocus: task.grammarFocus } });
+      // The server finds the task, writes the feedback and saves the activity with that feedback's score.
+      const { feedback: fb, ...saved } = await api.submitTask({ skill: 'writing', taskId: task.id, text });
       setFeedback(fb);
-      await activity.save({
-        skill: 'writing',
-        level,
-        score: fb.score,
-        taskId: task.id,
-        fn: task.fn,
-        targetCanDo: task.targetCanDo,
-        taskTitle: task.title,
-        response: text,
-        // For the fatigue check: an answer under 40% of the word target switches on Low-Effort Mode (CLAUDE.md 1).
-        minWords: task.minWords,
-        summary: `${fb.summary} (estimated ${fb.estimatedLevel}, ${words} words, ${fb.source} feedback)`,
-        ...feedbackToActivity(fb),
-      });
+      activity.done(saved);
     } catch (e) {
       setError(e.message);
     } finally {

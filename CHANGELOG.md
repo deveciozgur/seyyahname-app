@@ -23,6 +23,11 @@ Notable changes to Seyyahname. Newest first; dates are YYYY-MM-DD.
   grades them against its own task bank and item list (`app/src/lib/core/grading.ts`, shared with the browser, which
   still shows the result at once) and saves the activity. A score, level or title sent by a client is ignored.
   Writing and speaking still save from the browser until stage 2c.
+- Server-side feedback (ARCH-1, stage 2c): for writing and speaking the browser sends the task id and the learner's
+  words to `POST /api/feedback`; the server finds the task (task bank or curriculum), builds the prompt, gets the
+  feedback from Gemini (or the offline rules without a key, over the limit or on a failure) and saves the activity
+  with that feedback's score. A client can no longer send a prompt, a score or the files: `PUT /api/state` is retired
+  and answers 410, and a tab opened before this version is told to reload.
 
 ### Coach chat
 - "Save to vault" (ARCH-2): when a chat reply teaches a word or polishes a slip, the coach ends it with a hidden

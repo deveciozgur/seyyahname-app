@@ -26,7 +26,6 @@ export type VerifyResponse = { authenticated: boolean };
 // GET /api/state · GET /api/state?session=YYYY-MM-DD · PUT /api/state
 export type StatePayload = { version: number; files: Record<StateFile, string>; sessions: string[] };
 export type SessionPayload = { date: string; content: string };
-export type SaveRequest = { version: number; files: Record<string, string> };
 export type SaveResponse = { version: number; saved: string[] };
 
 // GET /api/learners · POST {name, pin} · PATCH {id, name?, pin?} · DELETE {id}   (owner only)
@@ -47,8 +46,10 @@ export type TaskAnswers = { skill: 'reading'; taskId: string; answers: Record<nu
 export type CoachResponse<T = unknown> = { result: T; base: number; version: number; files: Record<string, string>; sessions: string[] };
 
 // POST /api/feedback
-export type FeedbackRequest = { prompt: string; schema?: Record<string, unknown> };
-export type FeedbackResponse = { text: string; model: string };
+/** A finished writing or speaking task: what the learner wrote or said. The server writes the feedback and saves the activity. */
+export type WrittenTask = { skill: 'writing' | 'speaking'; taskId: string; text: string; durationSec?: number | null };
+/** What an old tab gets from a route that no longer takes its request. */
+export const OUTDATED_MESSAGE = 'This page is out of date. Reload it to keep practicing.';
 
 // POST /api/chat  →  text/event-stream of ChatEvent
 export type ChatMessage = { role: 'user' | 'assistant'; content: string };

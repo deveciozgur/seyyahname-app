@@ -1,10 +1,10 @@
 // The coach files.
 //   GET                        → StatePayload (profile.json, vocabulary.md, error_ledger.md, session list)
 //   GET ?session=YYYY-MM-DD    → SessionPayload
-//   PUT {version, files}       → SaveResponse; 409 with the current version when the files changed meanwhile
+//   PUT                        → 410: the browser no longer writes the files (POST /api/coach, POST /api/feedback)
 import type { NextRequest } from 'next/server';
-import type { SaveRequest, SaveResponse, SessionPayload, StatePayload } from '../../../lib/api-contract.ts';
-import { assertAuthenticated, assertSameApp, handle, json, readJson, storage } from '../../../lib/server/http.ts';
+import { OUTDATED_MESSAGE, type SessionPayload, type StatePayload } from '../../../lib/api-contract.ts';
+import { HttpError, assertAuthenticated, assertSameApp, handle, json, storage } from '../../../lib/server/http.ts';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,11 +17,11 @@ export function GET(req: NextRequest) {
   });
 }
 
+/** The browser no longer writes the files (the server runs every action itself); a tab from before that is told to reload. */
 export function PUT(req: NextRequest) {
   return handle(async () => {
-    const who = await assertAuthenticated(req);
+    await assertAuthenticated(req);
     assertSameApp(req);
-    const body = await readJson<SaveRequest>(req);
-    return json<SaveResponse>(await storage(who.learner).save(body.version, body.files as Record<string, unknown>));
+    throw new HttpError(OUTDATED_MESSAGE, 410);
   });
 }

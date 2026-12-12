@@ -19,7 +19,9 @@ ARCH-3 is done without a format change: the key form is derived from each row's 
 (`pattern-key.ts`), not stored. ARCH-1 stage 1 is done (a learner dimension: `learners.ts`, `sub` in the JWT,
 `DATA_DIR/learners/<id>/`, a per-learner share of the AI limit). Stage 2a moved reviews, new words, chat saves, the mode and
 interests to the server (`POST /api/coach`). Stage 2b grades reading, listening and quick play on the server (`grading.ts`).
-Open: ARCH-1 stage 2c (writing and speaking are still scored in the browser and saved with `PUT /api/state`) and (d), records instead of whole Markdown files.
+Stage 2c writes the writing and speaking feedback on the server and saves the task there (`POST /api/feedback`); the browser no longer
+writes the files (`PUT /api/state` answers 410), so scores, XP, levels and Can-Dos are all decided by the server.
+Open: ARCH-1 stage 3 and (d), records instead of whole Markdown files.
 
 ## Snapshot
 

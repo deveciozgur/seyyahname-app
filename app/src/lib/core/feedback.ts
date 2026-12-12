@@ -1,15 +1,14 @@
-// Triple-Layer feedback via Gemini (through /api/feedback, with CLAUDE.md as the system instruction),
-// following the coach rules. Falls back to the offline heuristic engine when no API key is set
-// on the server or a request fails, so the app always works.
+// Triple-Layer feedback via Gemini (with CLAUDE.md as the system instruction), following the coach rules. It runs
+// on the server (POST /api/feedback). Falls back to the offline heuristic engine when no API key is set or a
+// request fails, so the app always works.
 
 import { applyLengthGate, heuristicFeedback, speakingMetrics } from './heuristics.ts';
 import { readErrors, readProfile } from './store.ts';
 import { bandStatus, curriculumState, getBand } from './curriculum.ts';
-import type { FeedbackRequest } from '../api-contract.ts';
-import type { Feedback, FeedbackInput, FeedbackTask, LedgerRow, Profile } from './types.ts';
+import type { ActivityInput, Feedback, FeedbackInput, FeedbackTask, LedgerRow, Profile } from './types.ts';
 
-/** Sends a prompt and a JSON schema to the AI endpoint; resolves with the model's JSON text. */
-export type AskJson = (req: FeedbackRequest) => Promise<{ text: string; model?: string }>;
+/** Sends a prompt and a JSON schema to the model; resolves with its JSON text. */
+export type AskJson = (req: { prompt: string; schema?: Record<string, unknown> }) => Promise<{ text: string; model?: string }>;
 
 const str = { type: 'string' };
 const FEEDBACK_SCHEMA = {
@@ -151,4 +150,15 @@ export async function generateFeedback(input: FeedbackInput, ask: AskJson | null
     const reason = err instanceof SyntaxError ? 'The AI response could not be read' : err.message;
     return { ...heuristicFeedback(input), warning: `${reason}. Showing offline feedback instead.` };
   }
+}
+
+/** The parts of a finished writing or speaking activity that come from its feedback. */
+export function feedbackToActivity(feedback: Feedback): Pick<ActivityInput, 'errors' | 'vocabulary' | 'canDoIds'> {
+  return {
+    errors: feedback.grammar.map((g) => ({ category: g.category, before: g.before, after: g.after, rule: g.rule })),
+    // Original = the learner's word, Upgraded = the stronger word to learn (reviewed as an upgrade card).
+    vocabulary: feedback.vocabulary.map((v) => ({ original: v.original, upgraded: v.upgrade, cefr: v.level, meaning: '', example: v.example })),
+    // Curriculum: Can-Dos the AI feedback confirmed (absent for offline feedback).
+    ...(Array.isArray(feedback.can_do_ids) ? { canDoIds: feedback.can_do_ids } : {}),
+  };
 }

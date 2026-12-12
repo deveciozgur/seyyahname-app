@@ -5,7 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { diskFS } from './test-fs.ts';
-import type { FeedbackRequest } from '../api-contract.ts';
+import type { AskJson } from './feedback.ts';
+type FeedbackRequest = Parameters<AskJson>[0];
 
 let tmp: string;
 let fb: typeof import('./feedback.ts');

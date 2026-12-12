@@ -77,7 +77,7 @@ test('sign-in: a wrong PIN is refused, a correct one sets the session and truste
   assert.match(device, /Path=\/api\/auth/);
 });
 
-test('state: 401 without a session, read and save with one, 409 on a stale version, 403 without the app header', async () => {
+test('state: 401 without a session, read with one; the browser can no longer write the files', async () => {
   assert.equal((await state.GET(req('/api/state'))).status, 401);
   const { header } = await signIn();
   const read = await state.GET(req('/api/state', { cookie: header }));
@@ -85,19 +85,26 @@ test('state: 401 without a session, read and save with one, 409 on a stale versi
   const { version, files } = await read.json();
   const profile = JSON.parse(files['profile.json']);
 
-  const put = (v: number, extra: Record<string, string> = APP) => state.PUT(req('/api/state', { method: 'PUT', body: { version: v, files: { 'profile.json': JSON.stringify({ ...profile, interests: ['Travel'] }), 'sessions/2026-12-11.md': '# Session\n' } }, headers: extra, cookie: header }));
-  assert.equal((await put(version, {})).status, 403);
-  const saved = await put(version);
-  assert.equal(saved.status, 200);
-  assert.equal((await saved.json()).version, version + 1);
-  const stale = await put(version);
-  assert.equal(stale.status, 409);
-  assert.equal((await stale.json()).version, version + 1);
+  // A tab from before the server took over the saves still tries: it is told to reload, and nothing is written.
+  const put = (extra: Record<string, string> = APP) => state.PUT(req('/api/state', { method: 'PUT', body: { version, files: { 'profile.json': JSON.stringify({ ...profile, gamification: { ...profile.gamification, xp_total: 99999 } }) } }, headers: extra, cookie: header }));
+  assert.equal((await state.PUT(req('/api/state', { method: 'PUT', body: {} }))).status, 401);
+  assert.equal((await put({})).status, 403);
+  const refused = await put();
+  assert.equal(refused.status, 410);
+  assert.match((await refused.json()).error, /out of date/);
+  const after = await (await state.GET(req('/api/state', { cookie: header }))).json();
+  assert.equal(after.version, version);
+  assert.equal(after.files['profile.json'], files['profile.json']);
 });
 
 test('backup download: a zip with the main files and the session logs, only with a session', async () => {
   assert.equal((await backup.GET(req('/api/backup'))).status, 401);
   const { header } = await signIn();
+  // A finished task writes today's session log.
+  const coach = await import('../../app/api/coach/route.ts');
+  const { BANKS } = await import('../../data/tasks.ts');
+  const done = await coach.POST(req('/api/coach', { body: { op: 'task', args: { skill: 'reading', taskId: BANKS.reading.A1[0].id, answers: {} } }, headers: APP, cookie: header }));
+  const session = (await done.json()).sessions.at(-1);
   const res = await backup.GET(req('/api/backup', { cookie: header }));
   assert.equal(res.status, 200);
   assert.equal(res.headers.get('content-type'), 'application/zip');
@@ -105,7 +112,7 @@ test('backup download: a zip with the main files and the session logs, only with
   const zip = Buffer.from(await res.arrayBuffer());
   assert.equal(zip.readUInt32LE(0), 0x04034b50, 'zip local file header');
   const names = zip.toString('latin1');
-  for (const n of ['profile.json', 'vocabulary.md', 'error_ledger.md', 'sessions/2026-12-11.md']) assert.ok(names.includes(n), `missing ${n}`);
+  for (const n of ['profile.json', 'vocabulary.md', 'error_ledger.md', `sessions/${session}`]) assert.ok(names.includes(n), `missing ${n}`);
   const end = zip.length - 22;
   assert.equal(zip.readUInt32LE(end), 0x06054b50, 'end of central directory');
   assert.equal(zip.readUInt16LE(end + 10), 4, 'four entries');
@@ -152,18 +159,22 @@ test('sign out other devices: old sessions and device cookies stop working, this
   assert.equal((await state.GET(req('/api/state', { cookie: fresh.header }))).status, 200, 'the fresh cookies work');
 });
 
-test('Gemini routes: past the per-minute limit they answer 429 with Retry-After', async () => {
+test('feedback: past the per-minute Gemini limit the offline rules answer, and the task is still saved', async () => {
   process.env.GEMINI_API_KEY = 'test-key';
   process.env.GEMINI_BASE_URL = 'http://127.0.0.1:9'; // nothing listens: calls fail fast, but each one counts
   try {
     const { header } = await signIn();
     const { AI_PER_MINUTE } = await import('./rate-limit.ts');
-    const send = () => feedback.POST(req('/api/feedback', { body: { prompt: 'Hi' }, headers: APP, cookie: header }));
-    for (let i = 0; i < AI_PER_MINUTE; i++) assert.notEqual((await send()).status, 429);
+    const { BANKS } = await import('../../data/tasks.ts');
+    const send = async () => (await feedback.POST(req('/api/feedback', { body: { skill: 'writing', taskId: BANKS.writing.A1[0].id, text: 'My name is Ali. I am from Izmir.' }, headers: APP, cookie: header }))).json();
+    for (let i = 0; i < AI_PER_MINUTE; i++) assert.doesNotMatch((await send()).result.feedback.warning, /short break/);
     const limited = await send();
-    assert.equal(limited.status, 429);
-    assert.ok(Number(limited.headers.get('retry-after')) > 0);
-    assert.match((await limited.json()).error, /short break/);
+    assert.match(limited.result.feedback.warning, /short break/);
+    assert.equal(limited.result.feedback.source, 'heuristic');
+    assert.equal(limited.result.profile.history.at(-1).skill, 'writing');
+    // A tab from before the server wrote the prompt itself is told to reload.
+    const old = await feedback.POST(req('/api/feedback', { body: { prompt: 'Hi' }, headers: APP, cookie: header }));
+    assert.equal(old.status, 410);
   } finally {
     process.env.GEMINI_API_KEY = '';
     delete process.env.GEMINI_BASE_URL;

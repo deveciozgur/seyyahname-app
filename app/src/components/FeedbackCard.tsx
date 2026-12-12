@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { CaretDown, MagicWand, Diamond, ChatsCircle, Waveform, ArrowRight, WarningCircle, Sparkle, Cpu, SpeakerSimpleHigh, Star, Key, ArrowsClockwise } from '@phosphor-icons/react';
 import { wordDiff } from '@/lib/diff';
 import { LevelBadge, Panel, Score, Segmented, Skeleton } from './ui';
-import type { ActivityInput, Feedback, GrammarItem, PronunciationItem, SpeakingMetrics, Tone, VocabUpgrade } from '@/lib/core/types';
+import type { Feedback, GrammarItem, PronunciationItem, SpeakingMetrics, Tone, VocabUpgrade } from '@/lib/core/types';
 
 const ease = [0.16, 1, 0.3, 1] as const;
 
@@ -478,16 +478,4 @@ export default function FeedbackCard({ feedback, loading, text, level = 'A1' }: 
       </motion.div>
     </Panel>
   );
-}
-
-/** Converts feedback into ledger/vault entries for /api/activity. */
-/** The parts of a finished writing or speaking activity that come from its feedback. */
-export function feedbackToActivity(feedback: Feedback): Pick<ActivityInput, 'errors' | 'vocabulary' | 'canDoIds'> {
-  return {
-    errors: feedback.grammar.map((g) => ({ category: g.category, before: g.before, after: g.after, rule: g.rule })),
-    // Original = the learner's word, Upgraded = the stronger word to learn (reviewed as an upgrade card).
-    vocabulary: feedback.vocabulary.map((v) => ({ original: v.original, upgraded: v.upgrade, cefr: v.level, meaning: '', example: v.example })),
-    // Curriculum: Can-Dos the AI feedback confirmed (absent for offline feedback).
-    ...(Array.isArray(feedback.can_do_ids) ? { canDoIds: feedback.can_do_ids } : {}),
-  };
 }

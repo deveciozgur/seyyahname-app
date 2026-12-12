@@ -1,16 +1,15 @@
-// The app's data layer. The coach logic (SM-2, sub-bands, error ledger, sessions) runs here in the
-// browser on the files /api/state serves, and every change is written straight back to the server's disk
-// (atomically, with a version check). AI calls go through /api/feedback and /api/chat to Gemini.
+// The app's data layer. The browser keeps a read-only copy of the coach files (/api/state) for the screens; every
+// change is an action the server runs on its own files (/api/coach, and /api/feedback for writing and speaking),
+// which answers with the files it changed. The chat streams from /api/chat.
 
 import * as store from '@/lib/core/store';
-import { generateFeedback } from '@/lib/core/feedback';
 import { createMutator } from '@/lib/core/mutator';
 import { readChatEvents } from '@/lib/core/chat-events';
-import { CSRF_HEADER, CSRF_VALUE, type AuthStatus, type CoachOp, type CoachResponse, type ChatMessage, type ChatRequest, type FeedbackRequest, type FeedbackResponse, type LearnerSummary, type LearnersResponse, type TaskAnswers, type VerifyResponse } from '@/lib/api-contract';
+import { CSRF_HEADER, CSRF_VALUE, type AuthStatus, type CoachOp, type CoachResponse, type ChatMessage, type ChatRequest, type LearnerSummary, type LearnersResponse, type TaskAnswers, type WrittenTask, type VerifyResponse } from '@/lib/api-contract';
 import type { QuickPick } from '@/lib/core/grading';
 import { ApiError, LOCKED_EVENT, RemoteFS, request } from '@/lib/remote-fs';
 import { verifyPin } from '@/lib/auth-client';
-import type { ActivityInput, FeedbackInput, VocabInput } from '@/lib/core/types';
+import type { Feedback, VocabInput } from '@/lib/core/types';
 import type { ChatSave } from '@/lib/core/chat-save';
 
 export { LOCKED_EVENT };
@@ -18,12 +17,10 @@ export { LOCKED_EVENT };
 const files = new RemoteFS();
 store.useFileSystem(files);
 
-let aiReady = false;
 let loading: Promise<void> | null = null;
 const ready = () => (files.loaded ? Promise.resolve() : (loading ??= files.load().finally(() => (loading = null))));
 
-// One operation at a time, saved after it runs; a 409 reloads and replays it, any other failure rolls the
-// in-memory files back so a retry applies it once (lib/core/mutator.ts).
+// One operation at a time (lib/core/mutator.ts): a reload can never land between an action and its files.
 const mutate = createMutator(files, ready, (err) => err instanceof ApiError && err.status === 409);
 
 /**
@@ -51,7 +48,6 @@ export function refreshOnFocus(onChange: () => void) {
   const handler = () => {
     if (document.visibilityState !== 'visible' || !files.loaded) return;
     mutate(async () => {
-      if (files.hasUnsaved) return false;
       await files.load();
       return true;
     }).then((reloaded) => reloaded && onChange(), () => {});
@@ -60,13 +56,10 @@ export function refreshOnFocus(onChange: () => void) {
   return () => document.removeEventListener('visibilitychange', handler);
 }
 
-const askJson = (req: FeedbackRequest) => request<FeedbackResponse>('/api/feedback', { body: req });
 
 export const api = {
   async authStatus() {
-    const s = await request<AuthStatus>('/api/auth');
-    aiReady = s.ai;
-    return s;
+    return request<AuthStatus>('/api/auth');
   },
   verify: verifyPin,
   async logout() {
@@ -112,8 +105,17 @@ export const api = {
   errors: () => read(() => store.readErrors()),
   sessions: () => read(() => store.listSessions()),
   session: (date: string) => read(() => store.readSession(date)),
-  feedback: (payload: FeedbackInput) => read(() => generateFeedback(payload, aiReady ? askJson : null)),
-  completeActivity: (payload: ActivityInput) => mutate(() => store.completeActivity(payload)),
+  /**
+   * A writing or speaking task: the server writes the feedback and saves the activity. The request can take a
+   * while (Gemini), so it does not hold the queue; only taking its files does.
+   */
+  submitTask: async (task: WrittenTask) => {
+    const r = await request<CoachResponse<Stored<typeof store.completeActivity> & { feedback: Feedback }>>('/api/feedback', { body: task });
+    await mutate(async () => {
+      if (!files.apply(r)) await files.load();
+    });
+    return r.result;
+  },
   /** A reading or listening task: the server grades the answers against its task bank and saves the activity. */
   completeTask: (task: TaskAnswers) => remote<Stored<typeof store.completeActivity>>('task', task),
   /** A quick-play round as tapped: the server checks the picks against the item list and counts them. */

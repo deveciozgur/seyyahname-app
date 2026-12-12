@@ -1,4 +1,5 @@
-// The write path for the coach files in the browser (used by api.ts with RemoteFS).
+// The operation queue for the coach files in the browser (used by api.ts with RemoteFS; since the server runs
+// every action, RemoteFS has nothing to flush and the queue only keeps actions and reloads in order).
 // One operation at a time: run it on the in-memory files, then save. If another device saved in the
 // meantime (a conflict), reload the latest files and run the operation once more on top of them. If the
 // operation or its save fails for any other reason (offline, server busy, session expired, file too

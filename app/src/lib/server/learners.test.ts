@@ -71,10 +71,8 @@ test('the owner adds a learner, and each PIN opens its own files', async () => {
   assert.equal((await gate.proxy(req('/vault', { cookie: learner }))).status, 200, 'the page gate lets the learner in');
 
   // The learner's save lands in their folder; the owner's files do not change.
-  const mine = await files(learner);
-  const profile = JSON.parse(mine.files['profile.json']);
-  profile.interests = ['chess'];
-  const saved = await state.PUT(req('/api/state', { method: 'PUT', cookie: learner, body: { version: mine.version, files: { 'profile.json': JSON.stringify(profile) } } }));
+  const coach = await import('../../app/api/coach/route.ts');
+  const saved = await coach.POST(req('/api/coach', { cookie: learner, body: { op: 'setInterest', args: { theme: 'chess', on: true } } }));
   assert.equal(saved.status, 200);
   assert.deepEqual(JSON.parse(await fs.readFile(path.join(dir, 'learners', ayse.id, 'profile.json'), 'utf8')).interests, ['chess']);
   assert.deepEqual(JSON.parse((await files(owner)).files['profile.json']).interests, []);
