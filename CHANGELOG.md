@@ -4,6 +4,12 @@ Notable changes to Seyyahname. Newest first; dates are YYYY-MM-DD.
 
 ## 2026-12-12
 
+### CI
+- The CI workflow runs with read-only repository permissions, pins its actions to commit SHAs and fails on
+  high-severity `npm audit` findings in runtime dependencies. Dependabot waits a few days before proposing new
+  releases (3 days for npm, 7 for actions).
+- Dependency updates: `@google/genai` 3.8.0, `next` 16.5.1, `jose` 6.3.1, `marked` 18.4.1, `motion` 15.0.2.
+
 ### Data safety
 - Saves and restores go through one journaled commit: every file is written and synced to a temporary file first, a
   small journal (`.commit.json`) lists the renames, and a server that stops mid-save finishes the save on its next
