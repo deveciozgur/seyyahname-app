@@ -1,6 +1,8 @@
 // The HTTP contract between the browser and the app/api routes. Both sides import these types,
 // so a change to a request or response shape is a type error on the other side.
 
+import type { ListeningAnswers } from './core/grading.ts';
+
 /** Every mutating request carries this header; a cross-site form or fetch cannot set it without CORS. */
 export const CSRF_HEADER = 'x-requested-with';
 export const CSRF_VALUE = 'seyyahname';
@@ -33,9 +35,11 @@ export type LearnersResponse = { learners: LearnerSummary[]; max: number; minPin
 export type LearnerRequest = { id?: string; name?: string; pin?: string };
 
 // POST /api/coach {op, args}: a coaching action the server runs on the signed-in learner's files (lib/server/coach.ts)
-export const COACH_OPS = ['review', 'addVocabulary', 'saveFromChat', 'setMode', 'setInterest'] as const;
+export const COACH_OPS = ['review', 'addVocabulary', 'saveFromChat', 'setMode', 'setInterest', 'task', 'quickPlay'] as const;
 export type CoachOp = (typeof COACH_OPS)[number];
 export type CoachRequest = { op: CoachOp; args: unknown };
+/** A finished reading or listening task: the answers as given. The server grades them against its task bank. */
+export type TaskAnswers = { skill: 'reading'; taskId: string; answers: Record<number, string | number | undefined> } | { skill: 'listening'; taskId: string; answers: ListeningAnswers };
 /**
  * `files` are the files the action changed, `version` the version after it and `base` the version it ran on: a
  * browser whose copy is at `base` applies `files`; any other browser reloads.

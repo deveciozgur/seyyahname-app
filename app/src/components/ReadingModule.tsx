@@ -3,25 +3,14 @@
 import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Check, ArrowBendDownRight, ArrowCounterClockwise, ArrowRight, Lightbulb } from '@phosphor-icons/react';
-import { MASTERY, normalize, usSpelling } from '@/lib/cefr';
+import { MASTERY } from '@/lib/cefr';
 import { useActivity, type ModuleProps } from '@/lib/useActivity';
 import type { Question as Q, ReadingTask } from '@/lib/core/types';
 
-/** What the learner chose or typed: an option index for multiple choice, text otherwise. */
-type Answer = string | number | undefined;
-import { hasPhrase } from '@/lib/core/util';
+import { correctText, isCorrect, type Answer } from '@/lib/core/grading';
 import { Button, Panel, SaveReceipt, Score, TaskPicker, TaskTitle } from './ui';
 
-export function isCorrect(q: Q, answer: Answer) {
-  if (answer == null || answer === '') return false;
-  if (q.type === 'mc') return Number(answer) === q.answer;
-  if (q.type === 'yesno') return answer === q.answer;
-  // British and US spellings both count (see usSpelling).
-  const a = usSpelling(normalize(answer));
-  return q.accept.every((group) => group.some((opt) => hasPhrase(a, usSpelling(normalize(opt)))));
-}
-
-const correctText = (q: Q) => (q.type === 'mc' ? q.options[q.answer] : q.type === 'yesno' ? (q.answer === 'yes' ? 'Yes' : 'No') : q.accept.map((g) => g[0]).join(', '));
+export { isCorrect };
 
 const choice = (selected: boolean, state: string | null) =>
   `flex w-full cursor-pointer items-center gap-3 rounded-[10px] border px-3.5 py-2.5 text-left text-[15px] transition-colors ${
@@ -133,18 +122,8 @@ export default function ReadingModule({ level, tasks, onActivitySaved, passedIds
 
   function check() {
     setChecked(true);
-    const wrong = task.questions.filter((q) => !isCorrect(q, answers[q.id]));
-    activity.save({
-      skill: 'reading',
-      level,
-      score,
-      taskId: task.id,
-      fn: task.fn,
-        taskTitle: task.title,
-      summary: `${correct}/${task.questions.length} correct.`,
-      details: wrong.map((q) => `Missed Q${q.id} "${q.q}": answered "${q.type === 'mc' ? (q.options[Number(answers[q.id])] ?? '-') : (answers[q.id] ?? '-')}", expected "${correctText(q)}"`),
-      vocabulary: task.vocab,
-    });
+    // The server grades these answers against its own copy of the task and saves the result (lib/core/grading.ts).
+    activity.saveTask({ skill: 'reading', taskId: task.id, answers });
   }
 
   function go(i: number) {

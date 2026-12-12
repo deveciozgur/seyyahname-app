@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { api } from '@/api';
+import type { TaskAnswers } from '@/lib/api-contract';
 import type { ActivityInput, Profile } from '@/lib/core/types';
 
 /** What a save tells the shell: the new profile, and a curriculum Level Up when there was one. */
@@ -20,14 +21,15 @@ export function useActivity(onActivitySaved?: (result: ActivityResult) => void) 
   const [result, setResult] = useState<ActivityResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [pending, setPending] = useState<ActivityInput | null>(null);
+  // The save that is running or failed, kept so retry() can send it again.
+  const [pending, setPending] = useState<(() => Promise<ActivityResult>) | null>(null);
 
-  async function save(payload: ActivityInput) {
-    setPending(payload);
+  async function run(send: () => Promise<ActivityResult>) {
+    setPending(() => send);
     setSaving(true);
     setError(null);
     try {
-      const r = await api.completeActivity(payload);
+      const r = await send();
       setResult(r);
       setPending(null);
       onActivitySaved?.(r);
@@ -45,9 +47,14 @@ export function useActivity(onActivitySaved?: (result: ActivityResult) => void) 
     setPending(null);
   };
 
-  const retry = pending && error ? () => save(pending) : undefined;
+  /** A writing or speaking task: the browser has the feedback and sends the finished activity. */
+  const save = (payload: ActivityInput) => run(() => api.completeActivity(payload));
+  /** A reading or listening task: the browser sends the answers and the server grades them. */
+  const saveTask = (task: TaskAnswers) => run(() => api.completeTask(task));
 
-  return { save, reset, retry, result, error, saving };
+  const retry = pending && error ? () => run(pending) : undefined;
+
+  return { save, saveTask, reset, retry, result, error, saving };
 }
 
 export function readStored(key: string, fallback: string): string {

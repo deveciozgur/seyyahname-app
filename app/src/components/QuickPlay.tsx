@@ -1,5 +1,7 @@
 'use client';
 
+import { QUICK_ITEMS } from '@/data/quick-play';
+import { QUICK_ROUND, type QuickPick } from '@/lib/core/grading';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Coffee, ArrowRight, ArrowCounterClockwise, GameController, Airplane, Cpu, Palette, House, type Icon } from '@phosphor-icons/react';
@@ -15,27 +17,6 @@ const reasonText = (r: string) => (/tough rounds/.test(r) ? `you had ${parseInt(
 const ease = [0.16, 1, 0.3, 1] as const;
 export const THEME_ICONS: Record<string, Icon> = { Gaming: GameController, Travel: Airplane, Tech: Cpu, Culture: Palette, 'Daily life': House };
 
-// One-word completions: tap only, no typing, low stakes.
-const ITEMS = [
-  { theme: 'Gaming', text: 'I press ___ to start the game.', options: ['play', 'eat', 'sleep'], answer: 0 },
-  { theme: 'Gaming', text: 'My character has three ___ left.', options: ['lives', 'chairs', 'trains'], answer: 0 },
-  { theme: 'Gaming', text: 'We won! Let\'s play ___!', options: ['again', 'yesterday', 'never'], answer: 0 },
-  { theme: 'Gaming', text: 'This level is very ___. I can\'t finish it.', options: ['hard', 'blue', 'hungry'], answer: 0 },
-  { theme: 'Travel', text: 'Can I see your ___, please? (at the airport)', options: ['passport', 'pizza', 'pencil'], answer: 0 },
-  { theme: 'Travel', text: 'The train ___ at 9 o\'clock.', options: ['leaves', 'cooks', 'sings'], answer: 0 },
-  { theme: 'Travel', text: 'I want a room ___ two nights.', options: ['for', 'at', 'under'], answer: 0 },
-  { theme: 'Travel', text: 'Excuse me, where is the ___? I need a taxi.', options: ['taxi rank', 'kitchen', 'library'], answer: 0 },
-  { theme: 'Tech', text: 'My phone battery is ___. I need a charger.', options: ['low', 'tall', 'happy'], answer: 0 },
-  { theme: 'Tech', text: 'Please ___ the app and try again.', options: ['restart', 'drink', 'paint'], answer: 0 },
-  { theme: 'Tech', text: 'What\'s the Wi-Fi ___?', options: ['password', 'sandwich', 'weather'], answer: 0 },
-  { theme: 'Culture', text: 'The concert starts ___ 8 p.m.', options: ['at', 'on', 'in'], answer: 0 },
-  { theme: 'Culture', text: 'I love this song. Who ___ it?', options: ['sings', 'drives', 'opens'], answer: 0 },
-  { theme: 'Culture', text: 'The museum is ___ on Mondays.', options: ['closed', 'tired', 'cheap'], answer: 0 },
-  { theme: 'Daily life', text: 'I drink ___ every morning.', options: ['coffee', 'shoes', 'books'], answer: 0 },
-  { theme: 'Daily life', text: 'She ___ to work by bus.', options: ['goes', 'go', 'going'], answer: 0 },
-  { theme: 'Daily life', text: 'It\'s cold. Take your ___.', options: ['jacket', 'spoon', 'ticket'], answer: 0 },
-  { theme: 'Daily life', text: 'I am ___ years old.', options: ['30', 'tall', 'from'], answer: 0 },
-];
 
 function shuffle<T>(list: T[]): T[] {
   const a = [...list];
@@ -47,9 +28,9 @@ function shuffle<T>(list: T[]): T[] {
 }
 
 function makeRound(interests: string[]) {
-  const preferred = shuffle(ITEMS.filter((it) => interests.includes(it.theme)));
-  const rest = shuffle(ITEMS.filter((it) => !interests.includes(it.theme)));
-  return [...preferred, ...rest].slice(0, 5).map((it) => {
+  const preferred = shuffle(QUICK_ITEMS.filter((it) => interests.includes(it.theme)));
+  const rest = shuffle(QUICK_ITEMS.filter((it) => !interests.includes(it.theme)));
+  return [...preferred, ...rest].slice(0, QUICK_ROUND).map((it) => {
     const order = shuffle(it.options.map((_o, i) => i));
     return { ...it, options: order.map((i) => it.options[i]), answer: order.indexOf(it.answer) };
   });
@@ -77,10 +58,13 @@ export default function QuickPlay({ profile, reason, onSaved, onExit }: { profil
     };
   }, []);
 
-  async function save(nextCorrect: number) {
+  // What was tapped, per item: the server checks the picks against the item list and counts them itself.
+  const picks = useRef<QuickPick[]>([]);
+
+  async function save() {
     setSaveError('');
     try {
-      const r = await api.quickPlay({ correct: nextCorrect, total: round.length, theme: round[0].theme });
+      const r = await api.quickPlay(picks.current);
       if (!mounted.current) return;
       setResult(r);
       onSaved?.(r);
@@ -93,18 +77,19 @@ export default function QuickPlay({ profile, reason, onSaved, onExit }: { profil
     if (picked !== null) return;
     setPicked(idx);
     const ok = idx === round[i].answer;
-    const nextCorrect = correct + (ok ? 1 : 0);
-    setCorrect(nextCorrect);
+    picks.current[i] = { text: round[i].text, picked: round[i].options[idx] };
+    setCorrect((n) => n + (ok ? 1 : 0));
     timer.current = setTimeout(() => {
       timer.current = null;
       setPicked(null);
       setI((n) => n + 1);
-      if (i + 1 >= round.length) save(nextCorrect);
+      if (i + 1 >= round.length) save();
     }, ok ? 650 : 1300);
   }
 
   function again() {
     setSeed((s) => s + 1);
+    picks.current = [];
     setI(0);
     setCorrect(0);
     setResult(null);
@@ -181,7 +166,7 @@ export default function QuickPlay({ profile, reason, onSaved, onExit }: { profil
             )}
             <div className="flex flex-wrap gap-2">
               {saveError && (
-                <Button variant="secondary" onClick={() => save(correct)}>
+                <Button variant="secondary" onClick={() => save()}>
                   Save this round
                 </Button>
               )}

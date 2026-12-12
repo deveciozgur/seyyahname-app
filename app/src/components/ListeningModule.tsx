@@ -3,24 +3,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Play, Stop, SpeakerSimpleHigh, ArrowCounterClockwise, ArrowRight, Check, ArrowBendDownRight, EyeSlash, Lightbulb } from '@phosphor-icons/react';
 import { MASTERY, sameAnswer } from '@/lib/cefr';
+import { parseScript, type Gap } from '@/lib/core/grading';
 import { useActivity, type ModuleProps } from '@/lib/useActivity';
 import type { ListeningTask, McQuestion } from '@/lib/core/types';
 
-type Gap = { gap: number; answer: string; text?: undefined };
-type Part = Gap | { text: string; gap?: undefined; answer?: undefined };
 import { Button, Panel, SaveReceipt, Score, Segmented, TaskPicker, TaskTitle } from './ui';
 
 const hasTTS = typeof window !== 'undefined' && 'speechSynthesis' in window;
 const SPEEDS = [0.7, 0.85, 1, 1.15];
 
-export function parseScript(script: string) {
-  let gap = 0;
-  return script.split('\n').map((line) => {
-    const [, speaker, rest] = /^([^:]+):\s*(.*)$/.exec(line) ?? [null, '', line];
-    const parts = rest.split(/(\[[^\]]+\])/).filter(Boolean).map((p): Part => (p.startsWith('[') ? { gap: gap++, answer: p.slice(1, -1) } : { text: p }));
-    return { speaker: speaker.trim(), parts, spoken: rest.replace(/\[([^\]]+)\]/g, '$1') };
-  });
-}
+export { parseScript };
 
 function useVoices() {
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
@@ -103,19 +95,8 @@ export default function ListeningModule({ level, tasks, onActivitySaved, passedI
   function check() {
     stop();
     setChecked(true);
-    activity.save({
-      skill: 'listening',
-      level,
-      score,
-      taskId: task.id,
-      // Without speech synthesis the transcript is shown and the task is reading, not listening: it is saved as
-      // practice and does not clear a listening sub-band slot.
-      fn: hasTTS ? task.fn : undefined,
-      taskTitle: task.title,
-      summary: `${hasTTS ? '' : 'Read, not heard (no speech synthesis in this browser): '}${correct}/${total} correct (gaps ${gaps.filter(gapOk).length}/${gaps.length}, questions ${task.questions.filter(mcOk).length}/${task.questions.length}); played ${plays}× at ${rate}× speed.`,
-      details: gaps.filter((g) => !gapOk(g)).map((g) => `Gap: heard "${gapAnswers[g.gap] ?? '-'}", expected "${g.answer}"`),
-      vocabulary: task.vocab,
-    });
+    // The server grades these answers against its own copy of the task and saves the result (lib/core/grading.ts).
+    activity.saveTask({ skill: 'listening', taskId: task.id, answers: { gaps: gapAnswers, mc, heard: hasTTS, plays, rate } });
   }
 
   function go(i: number) {

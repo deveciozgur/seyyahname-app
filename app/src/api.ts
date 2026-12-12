@@ -6,7 +6,8 @@ import * as store from '@/lib/core/store';
 import { generateFeedback } from '@/lib/core/feedback';
 import { createMutator } from '@/lib/core/mutator';
 import { readChatEvents } from '@/lib/core/chat-events';
-import { CSRF_HEADER, CSRF_VALUE, type AuthStatus, type CoachOp, type CoachResponse, type ChatMessage, type ChatRequest, type FeedbackRequest, type FeedbackResponse, type LearnerSummary, type LearnersResponse, type VerifyResponse } from '@/lib/api-contract';
+import { CSRF_HEADER, CSRF_VALUE, type AuthStatus, type CoachOp, type CoachResponse, type ChatMessage, type ChatRequest, type FeedbackRequest, type FeedbackResponse, type LearnerSummary, type LearnersResponse, type TaskAnswers, type VerifyResponse } from '@/lib/api-contract';
+import type { QuickPick } from '@/lib/core/grading';
 import { ApiError, LOCKED_EVENT, RemoteFS, request } from '@/lib/remote-fs';
 import { verifyPin } from '@/lib/auth-client';
 import type { ActivityInput, FeedbackInput, VocabInput } from '@/lib/core/types';
@@ -113,7 +114,10 @@ export const api = {
   session: (date: string) => read(() => store.readSession(date)),
   feedback: (payload: FeedbackInput) => read(() => generateFeedback(payload, aiReady ? askJson : null)),
   completeActivity: (payload: ActivityInput) => mutate(() => store.completeActivity(payload)),
-  quickPlay: (payload: { correct: number; total: number; theme?: string | null }) => mutate(() => store.completeQuickPlay(payload)),
+  /** A reading or listening task: the server grades the answers against its task bank and saves the activity. */
+  completeTask: (task: TaskAnswers) => remote<Stored<typeof store.completeActivity>>('task', task),
+  /** A quick-play round as tapped: the server checks the picks against the item list and counts them. */
+  quickPlay: (picks: QuickPick[]) => remote<Stored<typeof store.completeQuickPlay>>('quickPlay', { picks }),
   /** Words and polish patterns the learner chose to keep from a coach chat reply. */
   saveFromChat: (save: ChatSave) => remote<Stored<typeof store.saveFromChat>>('saveFromChat', save),
   setMode: (mode: string) => remote<Stored<typeof store.setMode>>('setMode', { mode }),

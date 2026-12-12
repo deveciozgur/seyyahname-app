@@ -103,6 +103,48 @@ test('an action lands in the signed-in learner\'s files only, also when two lear
   assert.ok(ayseVocab.includes('ayse-word') && !ayseVocab.includes('owner-word') && !ayseVocab.includes('itinerary'));
 });
 
+test('reading and listening are graded on the server against its own task bank', async () => {
+  const { BANKS } = await import('../../data/tasks.ts');
+  const { correctText, scriptGaps } = await import('../core/grading.ts');
+  const reading = BANKS.reading.A1[0];
+  const right = Object.fromEntries(reading.questions.map((q: any) => [q.id, q.type === 'mc' ? q.answer : q.type === 'yesno' ? q.answer : correctText(q)]));
+
+  // A score, a level or a title sent by the browser is not used: only the answers are.
+  const res = await (await run('task', { skill: 'reading', taskId: reading.id, answers: right, score: 0, level: 'C2', taskTitle: 'made up' })).json();
+  const last = res.result.profile.history.at(-1);
+  assert.deepEqual([last.event, last.skill, last.level, last.score, last.task_id], ['activity', 'reading', 'A1', 100, reading.id]);
+  assert.match(res.files[`sessions/${dayIn('Europe/Istanbul')}.md`], new RegExp(`${reading.questions.length}/${reading.questions.length} correct`));
+
+  const none = await (await run('task', { skill: 'reading', taskId: reading.id, answers: {}, score: 100 })).json();
+  assert.equal(none.result.profile.history.at(-1).score, 0, 'no answers, no score, whatever was claimed');
+  assert.equal((await run('task', { skill: 'reading', taskId: 'no-such-task', answers: right })).status, 400);
+  assert.equal((await run('task', { skill: 'writing', taskId: 'w', answers: {} })).status, 400);
+
+  const listening = BANKS.listening.A1[0];
+  const gaps = Object.fromEntries(scriptGaps(listening.script).map((g) => [g.gap, g.answer.toUpperCase()]));
+  const mc = Object.fromEntries(listening.questions.map((q: any) => [q.id, q.answer]));
+  const heard = await (await run('task', { skill: 'listening', taskId: listening.id, answers: { gaps, mc, heard: true, plays: 2, rate: 0.85 } })).json();
+  const entry = heard.result.profile.history.at(-1);
+  assert.deepEqual([entry.skill, entry.score, entry.function], ['listening', 100, listening.fn]);
+  // Read instead of heard (no speech synthesis): saved as practice, clears no listening slot.
+  const read = await (await run('task', { skill: 'listening', taskId: listening.id, answers: { gaps, mc, heard: false } })).json();
+  assert.equal(read.result.profile.history.at(-1).function ?? null, null);
+});
+
+test('a quick-play round is counted on the server from the picks', async () => {
+  const { QUICK_ITEMS } = await import('../../data/quick-play.ts');
+  const five = QUICK_ITEMS.slice(0, 5);
+  const picks = five.map((it, i) => ({ text: it.text, picked: it.options[i < 3 ? it.answer : (it.answer + 1) % it.options.length] }));
+  const res = await (await run('quickPlay', { picks, correct: 5 })).json();
+  const last = res.result.profile.history.at(-1);
+  assert.deepEqual([last.event, last.correct, last.total, last.theme], ['quickplay', 3, 5, five[0].theme]);
+  // Not a round: too few picks, the same item twice, an item that is not in the list.
+  assert.equal((await run('quickPlay', { picks: picks.slice(0, 4) })).status, 400);
+  assert.equal((await run('quickPlay', { picks: [picks[0], picks[0], picks[1], picks[2], picks[3]] })).status, 400);
+  assert.equal((await run('quickPlay', { picks: [...picks.slice(0, 4), { text: 'made up ___', picked: 'x' }] })).status, 400);
+  assert.equal((await run('quickPlay', { correct: 5, total: 5 })).status, 400);
+});
+
 test('on the server "now" follows the learner\'s time zone; a given date keeps its own fields', () => {
   const given = new Date(2026, 0, 5, 23, 30);
   try {

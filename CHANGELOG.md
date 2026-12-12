@@ -19,6 +19,10 @@ Notable changes to Seyyahname. Newest first; dates are YYYY-MM-DD.
   run on the server (`POST /api/coach`, `app/src/lib/server/coach.ts`). The browser sends what happened; the server
   runs the same core logic on the signed-in learner's files, sets the dates in `APP_TZ` and writes the files. Tasks
   and quick play still save from the browser (`PUT /api/state`) until stages 2b and 2c.
+- Server-side grading (ARCH-1, stage 2b): reading, listening and quick play send the answers as given; the server
+  grades them against its own task bank and item list (`app/src/lib/core/grading.ts`, shared with the browser, which
+  still shows the result at once) and saves the activity. A score, level or title sent by a client is ignored.
+  Writing and speaking still save from the browser until stage 2c.
 
 ### Coach chat
 - "Save to vault" (ARCH-2): when a chat reply teaches a word or polishes a slip, the coach ends it with a hidden

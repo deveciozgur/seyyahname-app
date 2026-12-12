@@ -18,8 +18,8 @@ with a button (`chat-save.ts`); whether Gemini writes the block reliably still h
 ARCH-3 is done without a format change: the key form is derived from each row's Error and Correct cells
 (`pattern-key.ts`), not stored. ARCH-1 stage 1 is done (a learner dimension: `learners.ts`, `sub` in the JWT,
 `DATA_DIR/learners/<id>/`, a per-learner share of the AI limit). Stage 2a moved reviews, new words, chat saves, the mode and
-interests to the server (`POST /api/coach`). Open: ARCH-1 stages 2b and 2c (tasks and quick play are still scored in
-the browser and saved with `PUT /api/state`) and (d), records instead of whole Markdown files.
+interests to the server (`POST /api/coach`). Stage 2b grades reading, listening and quick play on the server (`grading.ts`).
+Open: ARCH-1 stage 2c (writing and speaking are still scored in the browser and saved with `PUT /api/state`) and (d), records instead of whole Markdown files.
 
 ## Snapshot
 
