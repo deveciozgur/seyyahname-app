@@ -65,6 +65,13 @@ export const env = {
     const project = inBuild ? path.resolve(/* turbopackIgnore: true */ cwd, '..', '..') : cwd;
     return path.resolve(/* turbopackIgnore: true */ project, str('DATA_DIR', 'data'));
   },
+  /**
+   * DATA_STORE=sqlite keeps the coach files as rows in DATA_DIR/seyyahname.db (storage-sqlite.ts). Anything else,
+   * or nothing, keeps them as files in DATA_DIR.
+   */
+  get dataStore(): 'files' | 'sqlite' {
+    return str('DATA_STORE').toLowerCase() === 'sqlite' ? 'sqlite' : 'files';
+  },
 };
 
 export function isSafeBaseUrl(url: string): boolean {

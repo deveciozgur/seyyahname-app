@@ -70,6 +70,7 @@ Environment variables (hosting panel, or `app/.env` / `.env.local`). Template: `
 | `COACH_RULES_FILE` | `CLAUDE.md` next to the server or one folder up | Path to the coach rulebook |
 | `GEMINI_BASE_URL` | Google | Tests only; `https://` or `http://localhost` |
 | `DATA_DIR` | `data` | State files; relative to the app folder (also for the standalone server) or absolute |
+| `DATA_STORE` | empty | `sqlite` keeps the state files as rows in `DATA_DIR/seyyahname.db` (Node 22.13+); see `DEPLOYMENT.md` |
 | `SITE_URL` | `https://app.seyyahname.com` (production build), `http://localhost:$PORT` (dev) | Public origin for canonical / OpenGraph / Twitter links; read at runtime (pages render per request) |
 | `PORT` | `3000` | Port of `npm start` |
 

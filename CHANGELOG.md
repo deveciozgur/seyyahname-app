@@ -2,6 +2,19 @@
 
 Notable changes to Seyyahname. Newest first; dates are YYYY-MM-DD.
 
+## 2026-12-13
+
+### App
+- Optional SQLite store (ARCH-1, stage 3). With `DATA_STORE=sqlite` the coach files of every learner are rows in
+  one database, `DATA_DIR/seyyahname.db` (`app/src/lib/server/storage-sqlite.ts`), and a save is one transaction
+  instead of temporary files, a journal and a lock file. The files keep their names and text, so the formats, the
+  coach logic, Download backup and Restore work as before. It uses Node's built-in `node:sqlite` (Node 22.13+);
+  nothing is installed.
+- Off by default: without the variable the server works on the files in `DATA_DIR` as it always has. The first
+  time a learner is used with it, their files, version, session logs and backups are copied in; the files on disk
+  are left untouched and are no longer updated, so removing the variable goes back to the files as they were then.
+- `learners.json`, `.limits.json` and `.sessions-valid-after` stay files in `DATA_DIR`.
+
 ## 2026-12-12
 
 ### Learners

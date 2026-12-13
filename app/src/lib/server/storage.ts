@@ -23,17 +23,17 @@ import { serverDay } from './env.ts';
 import { log } from './log.ts';
 
 export const MAX_FILE_BYTES = 1024 * 1024;
-const BACKUP_DAYS = 14;
+export const BACKUP_DAYS = 14;
 /** The files a restore replaced: before-restore-<YYYYMMDDTHHMMSS>; the newest UNDO_KEEP are kept. */
 export const UNDO_PREFIX = 'before-restore';
-const UNDO_RE = /^before-restore(-\d{8}T\d{6})?$/;
-const UNDO_KEEP = 5;
+export const UNDO_RE = /^before-restore(-\d{8}T\d{6})?$/;
+export const UNDO_KEEP = 5;
 const LOCK_STALE_MS = 15_000;
 // Longer than LOCK_STALE_MS, so a lock left by a killed process expires before a waiter gives up.
 const LOCK_TIMEOUT_MS = 20_000;
 const JOURNAL = '.commit.json';
 /** A file this share of MAX_FILE_BYTES or more is logged, so the owner hears about it before saves fail. */
-const SIZE_WARNING = 0.7;
+export const SIZE_WARNING = 0.7;
 
 export class StorageError extends Error {
   status: number;
@@ -92,7 +92,28 @@ function plausibleDay(day: string): boolean {
 }
 
 /** Compact local time for undo folder names: 20261212T101500. */
-const stamp = (d = new Date()) => `${today(d).replaceAll('-', '')}T${[d.getHours(), d.getMinutes(), d.getSeconds()].map((n) => String(n).padStart(2, '0')).join('')}`;
+export const stamp = (d = new Date()) => `${today(d).replaceAll('-', '')}T${[d.getHours(), d.getMinutes(), d.getSeconds()].map((n) => String(n).padStart(2, '0')).join('')}`;
+
+/** Checks names, sizes and profile.json before anything is written. */
+export function validate(files: Record<string, unknown>): Record<string, string> {
+  const entries = Object.entries(files ?? {});
+  if (!entries.length) throw new StorageError('files must be an object of file name → content.', 400);
+  for (const [name, content] of entries) {
+    if (!(STATE_FILES as readonly string[]).includes(name) && !SESSION_FILE_RE.test(name)) throw new StorageError(`Writing "${name}" is not allowed.`, 400);
+    if (typeof content !== 'string' || Buffer.byteLength(content) > MAX_FILE_BYTES) throw new StorageError(`"${name}" must be text under 1 MB.`, 400);
+    if (SESSION_FILE_RE.test(name) && !plausibleDay(name.slice('sessions/'.length, -'.md'.length))) throw new StorageError(`"${name}" is not a plausible session date.`, 400);
+    if (name === 'profile.json') {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(content);
+      } catch {
+        parsed = null;
+      }
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new StorageError('profile.json must be a JSON object.', 400);
+    }
+  }
+  return files as Record<string, string>;
+}
 
 export function createStorage(dir: string) {
   let queue: Promise<unknown> = Promise.resolve();
@@ -290,27 +311,6 @@ export function createStorage(dir: string) {
     for (const old of days.slice(0, Math.max(0, days.length - BACKUP_DAYS))) await fs.rm(path.join(root, old), { recursive: true, force: true });
     // Temporary folders left by a crash.
     for (const left of names.filter((n) => n.startsWith('.tmp-'))) await fs.rm(path.join(root, left), { recursive: true, force: true });
-  }
-
-  /** Checks names, sizes and profile.json before anything is written. */
-  function validate(files: Record<string, unknown>): Record<string, string> {
-    const entries = Object.entries(files ?? {});
-    if (!entries.length) throw new StorageError('files must be an object of file name → content.', 400);
-    for (const [name, content] of entries) {
-      if (!(STATE_FILES as readonly string[]).includes(name) && !SESSION_FILE_RE.test(name)) throw new StorageError(`Writing "${name}" is not allowed.`, 400);
-      if (typeof content !== 'string' || Buffer.byteLength(content) > MAX_FILE_BYTES) throw new StorageError(`"${name}" must be text under 1 MB.`, 400);
-      if (SESSION_FILE_RE.test(name) && !plausibleDay(name.slice('sessions/'.length, -'.md'.length))) throw new StorageError(`"${name}" is not a plausible session date.`, 400);
-      if (name === 'profile.json') {
-        let parsed: unknown;
-        try {
-          parsed = JSON.parse(content);
-        } catch {
-          parsed = null;
-        }
-        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new StorageError('profile.json must be a JSON object.', 400);
-      }
-    }
-    return files as Record<string, string>;
   }
 
   return {

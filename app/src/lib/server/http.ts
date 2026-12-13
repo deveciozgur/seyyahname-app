@@ -1,5 +1,6 @@
 // Shared plumbing for the app/api route handlers: JSON responses, the CSRF header, body limits and the
 // session check.
+import path from 'node:path';
 import { NextResponse, type NextRequest } from 'next/server';
 import { CSRF_HEADER, CSRF_VALUE, type ApiErrorBody } from '../api-contract.ts';
 import { readJsonObject } from './body.ts';
@@ -8,6 +9,7 @@ import { aiBusyMessage, aiQuota, aiShare } from './rate-limit.ts';
 import { OWNER_ID, countLearnersSync, learnerDir } from './learners.ts';
 import { SESSION_COOKIE, verifySessionToken, type Session } from './session.ts';
 import { createStorage, type Storage } from './storage.ts';
+import { DB_FILE, createSqliteStorage } from './storage-sqlite.ts';
 
 export const NO_STORE = { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' };
 
@@ -118,19 +120,25 @@ export async function handle(fn: () => Promise<Response>): Promise<Response> {
   }
 }
 
-/** One storage per data folder (one folder per learner), shared by the routes and kept across hot reloads in development. */
+/**
+ * One storage per data folder (one folder per learner), shared by the routes and kept across hot reloads in
+ * development. With DATA_STORE=sqlite the learner's files are rows in DATA_DIR/seyyahname.db instead.
+ */
 const g = globalThis as typeof globalThis & { __seyyahnameStorages?: Map<string, Storage> };
 export function storage(learner: string = OWNER_ID): Storage {
   const dir = learnerDir(learner);
   const all = (g.__seyyahnameStorages ??= new Map());
-  let s = all.get(dir);
-  if (!s) all.set(dir, (s = createStorage(dir)));
+  const sqlite = env.dataStore === 'sqlite';
+  const key = sqlite ? `sqlite:${dir}` : dir;
+  let s = all.get(key);
+  if (!s) all.set(key, (s = sqlite ? createSqliteStorage(path.join(env.dataDir, DB_FILE), learner, dir) : createStorage(dir)));
   return s;
 }
 
 /** Forgets a removed learner's storage, so a folder that is gone is not reported as "files disappeared". */
 export function dropStorage(learner: string) {
   g.__seyyahnameStorages?.delete(learnerDir(learner));
+  g.__seyyahnameStorages?.delete(`sqlite:${learnerDir(learner)}`);
 }
 
 /** HTTPS as seen by the visitor (directly, or reported by the hosting panel's proxy). */

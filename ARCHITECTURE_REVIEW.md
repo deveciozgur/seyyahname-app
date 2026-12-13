@@ -21,7 +21,8 @@ ARCH-3 is done without a format change: the key form is derived from each row's 
 interests to the server (`POST /api/coach`). Stage 2b grades reading, listening and quick play on the server (`grading.ts`).
 Stage 2c writes the writing and speaking feedback on the server and saves the task there (`POST /api/feedback`); the browser no longer
 writes the files (`PUT /api/state` answers 410), so scores, XP, levels and Can-Dos are all decided by the server.
-Open: ARCH-1 stage 3 and (d), records instead of whole Markdown files.
+Stage 3 adds an optional SQLite store (`DATA_STORE=sqlite`, `storage-sqlite.ts`): each coach file is a row in `DATA_DIR/seyyahname.db` and a save is one transaction; the file formats stay as they are.
+Open: ARCH-1 (d), records (one row per word, pattern and activity) instead of whole Markdown files; the rulebook fixes those formats, so it changes with them.
 
 ## Snapshot
 

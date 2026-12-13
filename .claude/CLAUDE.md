@@ -37,7 +37,7 @@ here instead; this file is read by Claude Code only.
   Shared shapes (`Profile`, `ActivityInput`, `Feedback`, `Task`) live in `src/lib/core/types.ts`; the practice
   modules take `ModuleProps<T>` from `src/lib/useActivity.ts`. A `useState` setter passed to `Segmented` needs its
   `NoInfer` on `onChange` (already there): do not remove it.
-- Environment: `APP_SECRET_PIN`, `APP_SESSION_SECRET`, `SESSION_DAYS`, `DATA_DIR`, `GEMINI_API_KEY`, `GEMINI_MODEL`,
+- Environment: `APP_SECRET_PIN`, `APP_SESSION_SECRET`, `SESSION_DAYS`, `DATA_DIR`, `DATA_STORE`, `GEMINI_API_KEY`, `GEMINI_MODEL`,
   `GEMINI_BASE_URL`, `COACH_RULES_FILE`, `TRUST_PROXY`, `AI_DAILY_LIMIT`, `UNLOCK_DIGIT_BOXES`, `APP_TZ`, `PORT`, and `SITE_URL` (read at runtime; defaults to
   `https://app.seyyahname.com` in production). See `app/.env.example`; never commit a real `.env`.
 
@@ -45,6 +45,10 @@ here instead; this file is read by Claude Code only.
 
 - The owner is the `APP_SECRET_PIN` account; its files are in `DATA_DIR` itself. Added learners live in
   `DATA_DIR/learners/<id>/` and are listed in `DATA_DIR/learners.json` (`app/src/lib/server/learners.ts`).
+- `DATA_STORE=sqlite` swaps `createStorage(dir)` for `createSqliteStorage` (`lib/server/storage-sqlite.ts`): the same
+  `Storage` interface, the same file names and text, as rows in `DATA_DIR/seyyahname.db` (`node:sqlite`, loaded with
+  `process.getBuiltinModule` so the bundler and file mode never need it). A change to one store's behavior goes into
+  both. Off by default; production stays on files until the owner sets the variable.
 - Every route takes the learner from `assertAuthenticated(req)` and passes it to `storage(who.learner)` and
   `assertAiQuota(who.learner)`: a new route must do the same, never call `storage()` bare for learner data.
 - `POST /api/coach` runs `lib/core/store.ts` on the server (`lib/server/coach.ts`): the store finds the request's
