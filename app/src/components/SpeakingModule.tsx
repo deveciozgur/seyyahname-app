@@ -12,6 +12,10 @@ import type { Feedback, SpeakingTask } from '@/lib/core/types';
 
 const Recognition = typeof window !== 'undefined' ? ((window as any).SpeechRecognition ?? (window as any).webkitSpeechRecognition) : null;
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+// A recording that stays this quiet for this long gets the "no sound" notice: a muted or wrong microphone
+// gives a running timer, an empty transcript and no error from the browser.
+const QUIET_AFTER_MS = 6000;
+const QUIET_PEAK = 6; // of 128, about 5% of full scale: above a noise floor, well below speech
 
 function useRecorder({ lang }: { lang: string }) {
   const [recording, setRecording] = useState(false);
@@ -21,6 +25,10 @@ function useRecorder({ lang }: { lang: string }) {
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [analyser, setAnalyser] = useState<AnalyserNode | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // No sound has reached the microphone since this recording started; micLabel is the device the browser gave us.
+  const [quiet, setQuiet] = useState(false);
+  const [micLabel, setMicLabel] = useState('');
+  const heard = useRef(false);
   const rec = useRef<any>(null);
   const media = useRef<MediaRecorder | null>(null);
   const audioCtx = useRef<AudioContext | null>(null);
@@ -51,7 +59,14 @@ function useRecorder({ lang }: { lang: string }) {
     setError(null);
     setInterim('');
     setRecordingUrl(null);
+    setQuiet(false);
+    heard.current = false;
     active.current = true;
+    let level: AnalyserNode | null = null;
+    const hear = () => {
+      heard.current = true;
+      setQuiet(false);
+    };
 
     // Microphone: feeds the waveform and the self-review recording.
     try {
@@ -67,6 +82,8 @@ function useRecorder({ lang }: { lang: string }) {
       ctx.createMediaStreamSource(stream).connect(node);
       audioCtx.current = ctx;
       setAnalyser(node);
+      level = node;
+      setMicLabel(stream.getAudioTracks()[0]?.label ?? '');
 
       const mr = new MediaRecorder(stream);
       const chunks: Blob[] = [];
@@ -102,6 +119,11 @@ function useRecorder({ lang }: { lang: string }) {
         }
         if (add) setFinalText((t) => (t + ' ' + add).replace(/\s+/g, ' ').trimStart());
         setInterim(interimText);
+        if (!heard.current) hear();
+      };
+      // Without a microphone stream of our own, the recognizer's own "sound" event is the only signal.
+      r.onsoundstart = () => {
+        if (!heard.current) hear();
       };
       r.onerror = (e: { error: string }) => {
         if (e.error === 'no-speech' || e.error === 'aborted') return;
@@ -123,7 +145,17 @@ function useRecorder({ lang }: { lang: string }) {
     }
 
     startedAt.current = Date.now() - elapsed * 1000;
-    timer.current = setInterval(() => setElapsed((Date.now() - startedAt.current) / 1000), 250);
+    const began = Date.now();
+    const samples = level ? new Uint8Array(level.fftSize) : null;
+    timer.current = setInterval(() => {
+      setElapsed((Date.now() - startedAt.current) / 1000);
+      if (heard.current) return;
+      if (level && samples) {
+        level.getByteTimeDomainData(samples);
+        if (samples.some((v) => Math.abs(v - 128) > QUIET_PEAK)) return hear();
+      }
+      if (Date.now() - began >= QUIET_AFTER_MS) setQuiet(true);
+    }, 250);
     setRecording(true);
   }
 
@@ -146,9 +178,10 @@ function useRecorder({ lang }: { lang: string }) {
     setFinalText('');
     setElapsed(0);
     setRecordingUrl(null);
+    setQuiet(false);
   }
 
-  return { recording, finalText, setFinalText, interim, elapsed, audioUrl, analyser, error, start, stop, reset };
+  return { recording, finalText, setFinalText, interim, elapsed, audioUrl, analyser, error, quiet, micLabel, start, stop, reset };
 }
 
 function Playback({ url }: { url: string }) {
@@ -307,12 +340,21 @@ export default function SpeakingModule({ level, tasks, onActivitySaved, passedId
             )}
           </div>
 
-          {(r.audioUrl || r.error || !Recognition) && (
+          {(r.audioUrl || r.error || r.quiet || !Recognition) && (
             <div className="space-y-2 border-t border-line px-5 py-3.5">
               {r.audioUrl && <Playback url={r.audioUrl} />}
               {!Recognition && (
                 <p className="flex items-start gap-2 text-[13px] text-amber">
                   <WarningCircle size={16} className="mt-px shrink-0" /> Live transcription works in Chrome and Edge.
+                </p>
+              )}
+              {r.quiet && !r.error && (
+                // One outcome, announced once: the timer runs but nothing was heard.
+                <p className="flex items-start gap-2 text-[13px] text-amber" role="status">
+                  <WarningCircle size={16} className="mt-px shrink-0" />
+                  <span>
+                    No sound is coming from your microphone{r.micLabel ? ` (${r.micLabel})` : ''}. Check that it is not muted, choose another microphone in your browser&rsquo;s site settings, or stop and type what you said.
+                  </span>
                 </p>
               )}
               {r.error && (

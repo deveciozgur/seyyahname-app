@@ -10,6 +10,10 @@ Notable changes to Seyyahname. Newest first; dates are YYYY-MM-DD.
   folder": use an absolute path next to `hbuilds`, and how to check it.
 
 ### App
+- Speaking: a recording that hears nothing for 6 seconds now says so. The notice names the microphone the browser
+  is using and suggests unmuting it, choosing another one or typing the answer; it goes away as soon as sound
+  arrives. Before, a muted or wrong microphone gave a running timer, an empty transcript and no message
+  (`app/src/components/SpeakingModule.tsx`).
 - Optional SQLite store (ARCH-1, stage 3). With `DATA_STORE=sqlite` the coach files of every learner are rows in
   one database, `DATA_DIR/seyyahname.db` (`app/src/lib/server/storage-sqlite.ts`), and a save is one transaction
   instead of temporary files, a journal and a lock file. The files keep their names and text, so the formats, the
