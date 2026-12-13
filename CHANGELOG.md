@@ -14,6 +14,11 @@ Notable changes to Seyyahname. Newest first; dates are YYYY-MM-DD.
   time a learner is used with it, their files, version, session logs and backups are copied in; the files on disk
   are left untouched and are no longer updated, so removing the variable goes back to the files as they were then.
 - `learners.json`, `.limits.json` and `.sessions-valid-after` stay files in `DATA_DIR`.
+- Records in the SQLite store (ARCH-1 d). There, each word (`words`), pattern (`patterns`, `watchlist`) and history
+  event (`events`) is a row of its own, and `vocabulary.md`, `error_ledger.md` and `profile.json` are written from
+  those rows when they are read (`app/src/lib/core/records.ts`). The coach logic, the backup zip, Restore and the
+  rulebook's file formats are unchanged. A file that cannot be rebuilt from rows character for character (edited by
+  hand) is kept as text until the app next saves it, so nothing is lost; session logs and backups stay text.
 
 ## 2026-12-12
 

@@ -4,7 +4,11 @@
 // zip and the restore list work as before. What changes is how a save is made safe:
 //  - a save is one transaction (BEGIN IMMEDIATE … COMMIT) instead of temporary files, a journal and a lock file,
 //  - the version, the day's backup and the files a restore replaced live in the same database,
-//  - every learner is in the same file, DATA_DIR/seyyahname.db (WAL mode: seyyahname.db-wal and -shm sit next to it).
+//  - every learner is in the same file, DATA_DIR/seyyahname.db (WAL mode: seyyahname.db-wal and -shm sit next to it),
+//  - the three main files are kept as records (ARCH-1 d, core/records.ts): one row per word (words), per pattern
+//    (patterns, watchlist) and per history event (events), with the rest of the profile in the files row. Their
+//    text is written from those rows when it is read. A file that cannot be rebuilt from records character for
+//    character (edited by hand) stays text in its files row; session logs are always text.
 // The first time a learner is used, their files are copied in from the data folder (with the version, the session
 // logs and the backups); a learner without files starts from the templates. The files on disk are left as they
 // are and are not updated afterwards: without DATA_STORE the server works on them again, as they were then.
@@ -13,6 +17,7 @@ import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
+import { ACTIVE_KEYS, RESOLVED_KEYS, VOCAB_KEYS, joinFile, splitFile, type Cells, type FileRecords } from '../core/records.ts';
 import { DATE_RE, STATE_FILES, type SaveResponse, type StateFile, type StatePayload } from '../api-contract.ts';
 import { serverDay } from './env.ts';
 import { log } from './log.ts';
@@ -21,6 +26,11 @@ import { TEMPLATES } from './templates.ts';
 
 export const DB_FILE = 'seyyahname.db';
 const SESSION_NAME_RE = /^\d{4}-\d{2}-\d{2}\.md$/;
+
+const q = (key: string) => `"${key}"`;
+const PATTERN_KEYS = [...new Set([...ACTIVE_KEYS, ...RESOLVED_KEYS])];
+const WORD_COLS = VOCAB_KEYS.map(q).join(', ');
+const PATTERN_COLS = PATTERN_KEYS.map(q).join(', ');
 
 const SCHEMA = `
   PRAGMA journal_mode = WAL;
@@ -36,7 +46,37 @@ const SCHEMA = `
     learner TEXT NOT NULL,
     name TEXT NOT NULL,
     content TEXT NOT NULL,
+    records INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (learner, name)
+  ) WITHOUT ROWID;
+  CREATE TABLE IF NOT EXISTS words (
+    learner TEXT NOT NULL,
+    pos INTEGER NOT NULL,
+    ${VOCAB_KEYS.map((k) => `${q(k)} TEXT NOT NULL`).join(', ')},
+    PRIMARY KEY (learner, pos)
+  ) WITHOUT ROWID;
+  CREATE TABLE IF NOT EXISTS patterns (
+    learner TEXT NOT NULL,
+    state TEXT NOT NULL,
+    pos INTEGER NOT NULL,
+    ${PATTERN_KEYS.map((k) => `${q(k)} TEXT`).join(', ')},
+    PRIMARY KEY (learner, state, pos)
+  ) WITHOUT ROWID;
+  CREATE TABLE IF NOT EXISTS watchlist (
+    learner TEXT NOT NULL,
+    pos INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    PRIMARY KEY (learner, pos)
+  ) WITHOUT ROWID;
+  CREATE TABLE IF NOT EXISTS events (
+    learner TEXT NOT NULL,
+    pos INTEGER NOT NULL,
+    date TEXT,
+    event TEXT,
+    skill TEXT,
+    score REAL,
+    data TEXT NOT NULL,
+    PRIMARY KEY (learner, pos)
   ) WITHOUT ROWID;
   CREATE TABLE IF NOT EXISTS backups (
     learner TEXT NOT NULL,
@@ -68,6 +108,8 @@ function open(file: string): DatabaseSync {
   fsSync.mkdirSync(path.dirname(file), { recursive: true });
   db = new sqlite.DatabaseSync(file);
   db.exec(SCHEMA);
+  // A database made before the record tables: its files rows are all text.
+  if (!(db.prepare('PRAGMA table_info(files)').all() as { name: string }[]).some((c) => c.name === 'records')) db.exec('ALTER TABLE files ADD COLUMN records INTEGER NOT NULL DEFAULT 0');
   all.set(file, db);
   return db;
 }
@@ -141,13 +183,12 @@ export function createSqliteStorage(file: string, learner: string, dir: string):
         const found = await readFolder(dir);
         tx((db) => {
           if (known()) return; // another process copied them in meanwhile
-          const put = db.prepare('INSERT INTO files (learner, name, content) VALUES (?, ?, ?)');
           const names = new Set<string>();
           for (const f of found?.files ?? []) {
-            put.run(learner, f.name, f.content);
+            put(db, f.name, f.content);
             names.add(f.name);
           }
-          for (const name of STATE_FILES) if (!names.has(name)) put.run(learner, name, TEMPLATES[name]());
+          for (const name of STATE_FILES) if (!names.has(name)) put(db, name, TEMPLATES[name]());
           const keep = db.prepare('INSERT INTO backups (learner, id, name, content, saved_at) VALUES (?, ?, ?, ?, ?)');
           for (const b of found?.backups ?? []) for (const f of b.files) keep.run(learner, b.id, f.name, f.content, b.savedAt);
           db.prepare('INSERT INTO learners (id, version, source, created_at) VALUES (?, ?, ?, ?)').run(learner, found?.version ?? 0, found ? 'files' : 'templates', new Date().toISOString());
@@ -165,7 +206,61 @@ export function createSqliteStorage(file: string, learner: string, dir: string):
   }
 
   const version = (db: DatabaseSync) => (db.prepare('SELECT version FROM learners WHERE id = ?').get(learner) as { version: number }).version;
-  const content = (db: DatabaseSync, name: string) => (db.prepare('SELECT content FROM files WHERE learner = ? AND name = ?').get(learner, name) as { content: string } | undefined)?.content ?? null;
+  const text = (v: unknown) => (v === null || v === undefined ? '' : String(v));
+
+  /** The records of one of the three main files, read back from its tables. */
+  function records(db: DatabaseSync, name: string, rest: string): FileRecords {
+    if (name === 'vocabulary.md') {
+      const rows = db.prepare(`SELECT ${WORD_COLS} FROM words WHERE learner = ? ORDER BY pos`).all(learner) as Cells[];
+      return { kind: 'vocabulary', words: rows.map((r) => ({ ...r })) };
+    }
+    if (name === 'error_ledger.md') {
+      const rows = (state: string, keys: string[]) =>
+        (db.prepare(`SELECT ${PATTERN_COLS} FROM patterns WHERE learner = ? AND state = ? ORDER BY pos`).all(learner, state) as Cells[]).map((r) => Object.fromEntries(keys.map((k) => [k, text(r[k])])));
+      const watchlist = (db.prepare('SELECT text FROM watchlist WHERE learner = ? ORDER BY pos').all(learner) as { text: string }[]).map((r) => r.text);
+      return { kind: 'ledger', active: rows('active', ACTIVE_KEYS), resolved: rows('resolved', RESOLVED_KEYS), watchlist };
+    }
+    const events = (db.prepare('SELECT data FROM events WHERE learner = ? ORDER BY pos').all(learner) as { data: string }[]).map((r) => r.data);
+    return { kind: 'profile', rest, events };
+  }
+
+  /** A file's text: as stored, or written from the records when the file is kept as records. */
+  function content(db: DatabaseSync, name: string): string | null {
+    const row = db.prepare('SELECT content, records FROM files WHERE learner = ? AND name = ?').get(learner, name) as { content: string; records: number } | undefined;
+    if (!row) return null;
+    return row.records ? joinFile(records(db, name, row.content)) : row.content;
+  }
+
+  /** Stores a file: as records when it can be rebuilt from them exactly, otherwise as text. */
+  function put(db: DatabaseSync, name: string, value: string) {
+    const rec = (STATE_FILES as readonly string[]).includes(name) ? splitFile(name, value) : null;
+    if (name === 'vocabulary.md') db.prepare('DELETE FROM words WHERE learner = ?').run(learner);
+    if (name === 'error_ledger.md') for (const table of ['patterns', 'watchlist']) db.prepare(`DELETE FROM ${table} WHERE learner = ?`).run(learner);
+    if (name === 'profile.json') db.prepare('DELETE FROM events WHERE learner = ?').run(learner);
+    let kept = value;
+    if (rec?.kind === 'vocabulary') {
+      const add = db.prepare(`INSERT INTO words (learner, pos, ${WORD_COLS}) VALUES (?, ?, ${VOCAB_KEYS.map(() => '?').join(', ')})`);
+      rec.words.forEach((w, i) => add.run(learner, i, ...VOCAB_KEYS.map((k) => text(w[k]))));
+      kept = '';
+    } else if (rec?.kind === 'ledger') {
+      const add = db.prepare(`INSERT INTO patterns (learner, state, pos, ${PATTERN_COLS}) VALUES (?, ?, ?, ${PATTERN_KEYS.map(() => '?').join(', ')})`);
+      const rows = (state: string, list: Cells[], keys: string[]) => list.forEach((r, i) => add.run(learner, state, i, ...PATTERN_KEYS.map((k) => (keys.includes(k) ? text(r[k]) : null))));
+      rows('active', rec.active, ACTIVE_KEYS);
+      rows('resolved', rec.resolved, RESOLVED_KEYS);
+      const watch = db.prepare('INSERT INTO watchlist (learner, pos, text) VALUES (?, ?, ?)');
+      rec.watchlist.forEach((w, i) => watch.run(learner, i, w));
+      kept = '';
+    } else if (rec?.kind === 'profile') {
+      const add = db.prepare('INSERT INTO events (learner, pos, date, event, skill, score, data) VALUES (?, ?, ?, ?, ?, ?, ?)');
+      const str = (v: unknown) => (typeof v === 'string' ? v : null);
+      rec.events.forEach((data, i) => {
+        const e = JSON.parse(data) ?? {};
+        add.run(learner, i, str(e.date), str(e.event), str(e.skill), typeof e.score === 'number' ? e.score : null, data);
+      });
+      kept = rec.rest;
+    }
+    db.prepare('INSERT INTO files (learner, name, content, records) VALUES (?, ?, ?, ?) ON CONFLICT (learner, name) DO UPDATE SET content = excluded.content, records = excluded.records').run(learner, name, kept, rec ? 1 : 0);
+  }
   const sessionNames = (db: DatabaseSync) =>
     (db.prepare("SELECT name FROM files WHERE learner = ? AND name LIKE 'sessions/%' ORDER BY name").all(learner) as { name: string }[]).map((r) => r.name.slice('sessions/'.length));
   const backupIds = (db: DatabaseSync) => (db.prepare('SELECT DISTINCT id FROM backups WHERE learner = ? ORDER BY id').all(learner) as { id: string }[]).map((r) => r.id);
@@ -175,17 +270,19 @@ export function createSqliteStorage(file: string, learner: string, dir: string):
   function dailyBackup(db: DatabaseSync) {
     const day = serverDay();
     if (db.prepare('SELECT 1 AS ok FROM backups WHERE learner = ? AND id = ? LIMIT 1').get(learner, day)) return;
-    db.prepare('INSERT INTO backups (learner, id, name, content, saved_at) SELECT learner, ?, name, content, ? FROM files WHERE learner = ?').run(day, new Date().toISOString(), learner);
+    // Backups hold the files as text, so one can be restored (or read) whatever the tables look like later.
+    const keep = db.prepare('INSERT INTO backups (learner, id, name, content, saved_at) VALUES (?, ?, ?, ?, ?)');
+    const savedAt = new Date().toISOString();
+    for (const { name } of db.prepare('SELECT name FROM files WHERE learner = ?').all(learner) as { name: string }[]) keep.run(learner, day, name, content(db, name) ?? '', savedAt);
     const days = backupIds(db).filter((id) => DATE_RE.test(id));
     for (const old of days.slice(0, Math.max(0, days.length - BACKUP_DAYS))) dropBackup(db, old);
   }
 
   function write(db: DatabaseSync, files: Record<string, string>, next: number) {
-    const put = db.prepare('INSERT INTO files (learner, name, content) VALUES (?, ?, ?) ON CONFLICT (learner, name) DO UPDATE SET content = excluded.content');
-    for (const [name, text] of Object.entries(files)) {
-      put.run(learner, name, text);
-      if (Buffer.byteLength(text) >= MAX_FILE_BYTES * SIZE_WARNING) {
-        console.warn(`[seyyahname] ${name} is ${Math.round(Buffer.byteLength(text) / 1024)} KB; saves fail above ${MAX_FILE_BYTES / 1024} KB`);
+    for (const [name, value] of Object.entries(files)) {
+      put(db, name, value);
+      if (Buffer.byteLength(value) >= MAX_FILE_BYTES * SIZE_WARNING) {
+        console.warn(`[seyyahname] ${name} is ${Math.round(Buffer.byteLength(value) / 1024)} KB; saves fail above ${MAX_FILE_BYTES / 1024} KB`);
       }
     }
     db.prepare('UPDATE learners SET version = ? WHERE id = ?').run(next, learner);
@@ -223,9 +320,9 @@ export function createSqliteStorage(file: string, learner: string, dir: string):
 
     async readSession(date: string): Promise<string> {
       if (!DATE_RE.test(date)) throw new StorageError('Invalid date.', 400);
-      const text = await locked((db) => content(db, `sessions/${date}.md`));
-      if (text === null) throw new StorageError('Session log not found.', 404);
-      return text;
+      const log = await locked((db) => content(db, `sessions/${date}.md`));
+      if (log === null) throw new StorageError('Session log not found.', 404);
+      return log;
     },
 
     exportFiles: () =>

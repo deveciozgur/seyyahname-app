@@ -48,7 +48,9 @@ here instead; this file is read by Claude Code only.
 - `DATA_STORE=sqlite` swaps `createStorage(dir)` for `createSqliteStorage` (`lib/server/storage-sqlite.ts`): the same
   `Storage` interface, the same file names and text, as rows in `DATA_DIR/seyyahname.db` (`node:sqlite`, loaded with
   `process.getBuiltinModule` so the bundler and file mode never need it). A change to one store's behavior goes into
-  both. Off by default; production stays on files until the owner sets the variable.
+  both. There the three main files are record rows (`lib/core/records.ts`: `splitFile` / `joinFile`, lossless or the
+  file stays text); a new column in `vocabulary.md` or `error_ledger.md` comes from the schemas in `store.ts`, and an
+  existing database then needs an `ALTER TABLE` in `open()`. Off by default; production stays on files until the owner sets the variable.
 - Every route takes the learner from `assertAuthenticated(req)` and passes it to `storage(who.learner)` and
   `assertAiQuota(who.learner)`: a new route must do the same, never call `storage()` bare for learner data.
 - `POST /api/coach` runs `lib/core/store.ts` on the server (`lib/server/coach.ts`): the store finds the request's

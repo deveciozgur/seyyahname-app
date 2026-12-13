@@ -22,7 +22,8 @@ interests to the server (`POST /api/coach`). Stage 2b grades reading, listening 
 Stage 2c writes the writing and speaking feedback on the server and saves the task there (`POST /api/feedback`); the browser no longer
 writes the files (`PUT /api/state` answers 410), so scores, XP, levels and Can-Dos are all decided by the server.
 Stage 3 adds an optional SQLite store (`DATA_STORE=sqlite`, `storage-sqlite.ts`): each coach file is a row in `DATA_DIR/seyyahname.db` and a save is one transaction; the file formats stay as they are.
-Open: ARCH-1 (d), records (one row per word, pattern and activity) instead of whole Markdown files; the rulebook fixes those formats, so it changes with them.
+ARCH-1 (d): in that store each word, pattern and history event is a row (`core/records.ts`), and the three files are written from the rows on read, so the rulebook's formats stay. ARCH-1 is done.
+Not done, and only worth it at a larger scale: the core logic still reads and writes whole files (a save rewrites a file's rows), and the file store has no records.
 
 ## Snapshot
 

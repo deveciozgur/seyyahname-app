@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { serverDay } from './env.ts';
 import { runCoachOp } from './coach.ts';
 import { createStorage } from './storage.ts';
@@ -107,4 +108,64 @@ test('sqlite: the coach actions run on it as they do on files', async (t) => {
   assert.match(state.files['vocabulary.md'], /\| itinerary \|/);
   const again = await runCoachOp(s, 'addVocabulary', { entries: [{ word: 'Itinerary' }] });
   assert.deepEqual([again.files, again.version], [{}, r.version]);
+});
+
+const db = (dir: string) => new DatabaseSync(path.join(dir, DB_FILE));
+const count = (d: DatabaseSync, table: string) => (d.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n;
+
+test('sqlite: words, patterns and history events are rows; the files are written from them', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  const dir = await tmp();
+  const s = open(dir);
+  await runCoachOp(s, 'addVocabulary', { entries: [{ word: 'itinerary', meaning: 'a travel plan', cefr: 'B1' }, { word: 'lighthouse' }] });
+  await runCoachOp(s, 'saveFromChat', { words: [], patterns: [{ before: 'I has a cat', after: 'I have a cat', category: 'Grammar', rule: 'have with I' }] });
+  const before = await s.read();
+
+  const d = db(dir);
+  t.after(() => d.close());
+  assert.deepEqual((d.prepare('SELECT original, cefr, stage FROM words ORDER BY pos').all() as object[]).map((r) => ({ ...r })), [{ original: 'itinerary', cefr: 'B1', stage: '1d' }, { original: 'lighthouse', cefr: '', stage: '1d' }]);
+  assert.deepEqual((d.prepare('SELECT state, "before", "after", "count" FROM patterns').all() as object[]).map((r) => ({ ...r })), [{ state: 'active', before: 'I has a cat', after: 'I have a cat', count: '1' }]);
+  const kept = d.prepare("SELECT name, records, length(content) AS size FROM files WHERE name NOT LIKE 'sessions/%' ORDER BY name").all() as { name: string; records: number; size: number }[];
+  assert.deepEqual(kept.map((f) => [f.name, f.records]), [['error_ledger.md', 1], ['profile.json', 1], ['vocabulary.md', 1]]);
+  assert.equal(kept.find((f) => f.name === 'vocabulary.md')?.size, 0, 'the text is not kept twice');
+  assert.equal(count(d, 'events'), JSON.parse(before.files['profile.json']).history.length);
+
+  // A row changed in the database shows in the file the app reads.
+  d.prepare("UPDATE words SET meaning = 'deniz feneri' WHERE original = 'lighthouse'").run();
+  assert.match((await s.read()).files['vocabulary.md'], /\| lighthouse \|  \| deniz feneri \|/);
+  assert.match((await s.exportFiles()).files[1].content, /deniz feneri/);
+});
+
+test('sqlite: a file edited by hand stays text and loses nothing; the next save by the app turns it into rows', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  const dir = await tmp();
+  const s = open(dir);
+  const { version, files } = await s.read();
+  const odd = `${files['vocabulary.md']}\nA note I added by hand.\n`;
+  await s.save(version, { 'vocabulary.md': odd });
+  assert.equal((await s.read()).files['vocabulary.md'], odd);
+  const d = db(dir);
+  t.after(() => d.close());
+  assert.deepEqual({ ...(d.prepare("SELECT records FROM files WHERE name = 'vocabulary.md'").get() as object) }, { records: 0 });
+  assert.equal(count(d, 'words'), 0);
+  await runCoachOp(s, 'addVocabulary', { entries: [{ word: 'itinerary' }] });
+  assert.equal(count(d, 'words'), 1);
+  assert.deepEqual((await s.listBackups()).length, 1, 'and the day\'s backup holds the files as text');
+  assert.match((d.prepare("SELECT content FROM backups WHERE name = 'vocabulary.md'").get() as { content: string }).content, /# Vocabulary Log/);
+});
+
+test('sqlite: a database from before the record tables keeps working', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  const dir = await tmp();
+  const old = db(dir);
+  old.exec(`CREATE TABLE learners (id TEXT PRIMARY KEY, version INTEGER NOT NULL, source TEXT NOT NULL, created_at TEXT NOT NULL) WITHOUT ROWID;
+    CREATE TABLE files (learner TEXT NOT NULL, name TEXT NOT NULL, content TEXT NOT NULL, PRIMARY KEY (learner, name)) WITHOUT ROWID;
+    INSERT INTO learners VALUES ('owner', 7, 'files', '2026-12-13');
+    INSERT INTO files VALUES ('owner', 'profile.json', '{"sub_band":"A1.1"}'), ('owner', 'vocabulary.md', 'old words'), ('owner', 'error_ledger.md', 'old ledger');`);
+  old.close();
+  const s = open(dir);
+  const state = await s.read();
+  assert.deepEqual([state.version, state.files['vocabulary.md'], state.files['error_ledger.md']], [7, 'old words', 'old ledger']);
+  await s.save(7, { 'sessions/2026-01-05.md': 'log' });
+  assert.equal((await s.read()).version, 8);
 });

@@ -97,7 +97,7 @@ type Field = { key: string; header: string; aliases?: string[] };
 const headerKey = (h: string) => h.toLowerCase().replace(/[^a-z0-9]/g, '');
 
 /** Maps table rows to objects using header names (with aliases), so column order and old headers don't matter. */
-function tableObjects<T>(table: MdTable | null, schema: Field[]): T[] {
+export function tableObjects<T>(table: MdTable | null, schema: Field[]): T[] {
   if (!table) return [];
   const idx = schema.map((f) => table.headers.findIndex((h) => [f.header, ...(f.aliases ?? [])].some((name) => headerKey(name) === headerKey(h))));
   return table.rows.map((cells) => Object.fromEntries(schema.map((f, i) => [f.key, idx[i] === -1 ? '' : (cells[idx[i]] ?? '')])) as T);
@@ -195,7 +195,7 @@ const usedAtLevel = (profile: Profile, skill: string, level: string) =>
 
 // ---------- vocabulary (SM-2 spaced repetition) ----------
 const VOCAB_HEADING = 'Vocabulary Log';
-const VOCAB_SCHEMA: Field[] = [
+export const VOCAB_SCHEMA: Field[] = [
   { key: 'date', header: 'Date' },
   { key: 'original', header: 'Original', aliases: ['Word / Phrase', 'Word'] },
   { key: 'upgraded', header: 'Upgraded', aliases: ['C1/C2 Alternative', 'Alternative', 'Target Upgrade'] },
@@ -209,7 +209,7 @@ const VOCAB_SCHEMA: Field[] = [
   { key: 'mastered', header: 'Mastered?', aliases: ['Mastered'] },
 ];
 
-function renderVocabulary(rows: VocabRow[]) {
+export function renderVocabulary(rows: VocabRow[]) {
   return `# ${VOCAB_HEADING}
 
 Words and phrases under SM-2 spaced repetition. Review intervals: 1, 3, 7, 14 and 30 days, then the interval grows by the ease factor.
@@ -233,7 +233,7 @@ function withSrsDefaults(r: VocabRow): VocabRow {
   return { ...r, stage, mastered, next, ease, reps };
 }
 
-const vocabTable = (md: string) => locateTable(md, VOCAB_HEADING, VOCAB_SCHEMA, ['original']);
+export const vocabTable = (md: string) => locateTable(md, VOCAB_HEADING, VOCAB_SCHEMA, ['original']);
 
 async function loadVocabulary(): Promise<VocabRow[]> {
   const md = await readText(file('vocabulary.md'));
@@ -336,7 +336,7 @@ export const reviewVocabulary = (original: string, gradeIn: string | number) =>
 // ---------- error ledger ----------
 const ACTIVE_HEADING = 'Active Errors';
 const RESOLVED_HEADING = 'Resolved';
-const ACTIVE_SCHEMA: Field[] = [
+export const ACTIVE_SCHEMA: Field[] = [
   { key: 'id', header: '#' },
   { key: 'category', header: 'Category' },
   { key: 'before', header: 'Error (before)', aliases: ['Error'] },
@@ -348,7 +348,7 @@ const ACTIVE_SCHEMA: Field[] = [
   { key: 'streak', header: 'Correct Streak' },
   { key: 'lastCorrect', header: 'Last Correct' },
 ];
-const RESOLVED_SCHEMA: Field[] = [
+export const RESOLVED_SCHEMA: Field[] = [
   { key: 'id', header: '#' },
   { key: 'category', header: 'Category' },
   { key: 'before', header: 'Error', aliases: ['Error (before)'] },
@@ -356,8 +356,8 @@ const RESOLVED_SCHEMA: Field[] = [
   { key: 'resolvedOn', header: 'Resolved On' },
 ];
 
-const activeTable = (md: string) => locateTable(md, ACTIVE_HEADING, ACTIVE_SCHEMA, ['before', 'count']);
-const resolvedTable = (md: string) => locateTable(md, RESOLVED_HEADING, RESOLVED_SCHEMA, ['before', 'resolvedOn']);
+export const activeTable = (md: string) => locateTable(md, ACTIVE_HEADING, ACTIVE_SCHEMA, ['before', 'count']);
+export const resolvedTable = (md: string) => locateTable(md, RESOLVED_HEADING, RESOLVED_SCHEMA, ['before', 'resolvedOn']);
 
 /** The tables each Markdown coach file is read from, for the write guard in writeAtomic. */
 const TABLE_FILES: Record<string, (md: string) => (MdTable | null)[]> = {
@@ -365,7 +365,7 @@ const TABLE_FILES: Record<string, (md: string) => (MdTable | null)[]> = {
   'error_ledger.md': (md) => [activeTable(md), resolvedTable(md)],
 };
 
-function renderLedger({ active, resolved, watchlist }: Ledger) {
+export function renderLedger({ active, resolved, watchlist }: Ledger) {
   return `# Error Ledger
 
 Persistent grammar and spelling patterns.
