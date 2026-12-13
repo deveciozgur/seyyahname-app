@@ -4,6 +4,11 @@ Notable changes to Seyyahname. Newest first; dates are YYYY-MM-DD.
 
 ## 2026-12-13
 
+### Docs
+- `DEPLOYMENT.md`: on Hostinger every deploy runs from a new `hbuilds/versions/<deploy id>/nodejs/` folder, so a
+  relative `DATA_DIR` starts each deploy from empty templates. New section "Keep the data outside the deploy
+  folder": use an absolute path next to `hbuilds`, and how to check it.
+
 ### App
 - Optional SQLite store (ARCH-1, stage 3). With `DATA_STORE=sqlite` the coach files of every learner are rows in
   one database, `DATA_DIR/seyyahname.db` (`app/src/lib/server/storage-sqlite.ts`), and a save is one transaction

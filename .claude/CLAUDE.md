@@ -67,6 +67,8 @@ here instead; this file is read by Claude Code only.
 - Copy `app/.env.example` to `app/.env.local` (git-ignored by `.env*`). Use a local `APP_SECRET_PIN`, never the
   production one; generate `APP_SESSION_SECRET` with `crypto.randomBytes(32).toString('hex')` written straight to the
   file. `GEMINI_API_KEY` is optional (without it the Coach chat is off and offline feedback runs).
+- Production (Hostinger) runs each deploy from `hbuilds/versions/<deploy id>/nodejs/`: a relative `DATA_DIR` there is
+  emptied by every deploy, so it must be an absolute path outside `hbuilds` (`DEPLOYMENT.md`).
 - `DATA_DIR=data`: `app/data/` is created from the templates on first run and is git-ignored. Never download or edit
   the production learner data.
 - CI uses Node 22; local development on Node 24 also works (`engines` is `>=22.18`: `@google/genai` 3 needs 22,

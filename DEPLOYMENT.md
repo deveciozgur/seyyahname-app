@@ -14,6 +14,16 @@ Seyyahname runs as a single Node.js server: the pages, the lock screen, the data
 
 The marketing site for the root domain is a separate, self-contained page in `landing/index.html` (one file, nothing else to upload: put it in `public_html`. After editing classes in it, run `node landing/build-css.mjs` to recompile the inlined Tailwind CSS).
 
+## Keep the data outside the deploy folder
+
+Some hosts build every deploy into a folder of its own and start the server there. Hostinger's Node.js apps run from `hbuilds/versions/<deploy id>/nodejs/` and keep only the last few versions. A relative `DATA_DIR` (the default `data`, or `./data`) is then a folder inside that version: each deploy, and so each push to `main` with auto-deploy on, starts from the empty templates, and the previous data goes away with its version folder. Nothing reports this; the app is healthy and the learner is back at A1.1.
+
+- Set `DATA_DIR` to an absolute path outside the deploy folders, next to `hbuilds` and `public_html` and not inside either: on Hostinger `/home/USER/domains/DOMAIN/seyyahname-data` (`USER` is the FTP user name under Plan details). The app creates the folder.
+- After changing it, restart or redeploy and check that `/api/health` answers 200 and that the folder appears in the file manager. A 503 means the path is wrong or not writable: put the old value back.
+- To carry existing data over, download a backup first (Archive → Download backup) and copy its files into the new folder as in "Restore by hand".
+- Check once that it holds: finish a task, deploy again, and look for the task in Archive.
+- The same applies to `DATA_STORE=sqlite`: the database is a file in `DATA_DIR`.
+
 ## Requirements
 
 - **Node.js 22.18 or later** (22 LTS recommended; the Gemini SDK needs 22, and the tests run TypeScript directly, which needs 22.18). On shared hosting, the control panel must offer a "Node.js application" feature (cPanel "Setup Node.js App", Plesk "Node.js", DirectAdmin, Hostinger, etc.). Plans that only offer PHP/FTP will not work.
@@ -43,7 +53,7 @@ Open the panel's "Environment variables" section (template: `app/.env.example`).
 | `TRUST_PROXY` | Behind a proxy | Set to `1` when a reverse proxy (the hosting panel, Nginx) sits in front of the app and appends the visitor address to `X-Forwarded-For`. Leave it empty without a proxy: the client could forge that header, so it is ignored and the PIN lock counts all visitors as one address. |
 | `GEMINI_API_KEY` | Recommended | Enables the coach chat and AI feedback. Without it, the offline feedback engine runs. |
 | `GEMINI_MODEL` | No | Defaults to `gemini-flash-latest` (Google's current Flash model). |
-| `DATA_DIR` | No | Data folder. Relative paths start at the `app/` folder; safest is an absolute path outside the app (`/home/USER/seyyahname-data`). |
+| `DATA_DIR` | No | Data folder. Relative paths start at the `app/` folder; safest is an absolute path outside the app (`/home/USER/seyyahname-data`). **On a host that builds every deploy into a new folder, a relative path loses the data on each deploy**; see "Keep the data outside the deploy folder" below. |
 | `DATA_STORE` | No | Leave empty to keep the coach files as files in `DATA_DIR` (the default). `sqlite` keeps them as rows in `DATA_DIR/seyyahname.db` instead; see "SQLite store" below before setting it. Needs Node 22.13 or newer. |
 | `SESSION_DAYS` | No | Session length in days (default 7, at most 90). |
 | `AI_DAILY_LIMIT` | No | Gemini calls (chat messages plus AI feedback) allowed in any 24 hours, default 300; there is also a fixed limit of 15 per minute. Past it the chat says so and Studio shows offline feedback. Set a budget on the Gemini key as well. |
