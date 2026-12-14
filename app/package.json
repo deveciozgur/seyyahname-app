@@ -14,7 +14,7 @@
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.0",
     "@fontsource-variable/geist-mono": "^5.3.0",
-    "@google/genai": "^3.8.0",
+    "@google/genai": "^3.9.0",
     "@phosphor-icons/react": "^2.1.10",
     "jose": "^6.3.1",
     "marked": "^18.4.1",
@@ -25,7 +25,7 @@
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.3",
-    "@types/node": "^26.6.5",
+    "@types/node": "^26.6.12",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "tailwindcss": "^4.3.3",
