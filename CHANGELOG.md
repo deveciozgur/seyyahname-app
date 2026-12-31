@@ -2,6 +2,13 @@
 
 Notable changes to Seyyahname. Newest first; dates are YYYY-MM-DD.
 
+## 2026-12-31
+
+### App
+- Security update: `ws` 8.23.4 (through `@google/genai`), which fixes four denial-of-service advisories that failed the
+  `npm audit` step in CI. Lockfile only.
+- `.claude/launch.json`: preview configuration for the dev server on port 3020.
+
 ## 2026-12-13
 
 ### Docs
