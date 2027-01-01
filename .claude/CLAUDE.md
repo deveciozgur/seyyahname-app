@@ -38,7 +38,7 @@ here instead; this file is read by Claude Code only.
   modules take `ModuleProps<T>` from `src/lib/useActivity.ts`. A `useState` setter passed to `Segmented` needs its
   `NoInfer` on `onChange` (already there): do not remove it.
 - Environment: `APP_SECRET_PIN`, `APP_SESSION_SECRET`, `SESSION_DAYS`, `DATA_DIR`, `DATA_STORE`, `GEMINI_API_KEY`, `GEMINI_MODEL`,
-  `GEMINI_BASE_URL`, `COACH_RULES_FILE`, `TRUST_PROXY`, `AI_DAILY_LIMIT`, `UNLOCK_DIGIT_BOXES`, `APP_TZ`, `PORT`, and `SITE_URL` (read at runtime; defaults to
+  `GEMINI_FALLBACK_MODEL`, `GEMINI_BASE_URL`, `COACH_RULES_FILE`, `TRUST_PROXY`, `AI_DAILY_LIMIT`, `UNLOCK_DIGIT_BOXES`, `APP_TZ`, `PORT`, and `SITE_URL` (read at runtime; defaults to
   `https://app.seyyahname.com` in production). See `app/.env.example`; never commit a real `.env`.
 
 ## Learners

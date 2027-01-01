@@ -50,6 +50,10 @@ seconds: it streamed in 13 chunks and ended with a closed save block holding two
 the block in the text. That is one reply from the fallback model, so ARCH-2 stays open. The other tries then got
 429 from `gemini-flash-latest` within 0.2 seconds, two minutes apart as well: the day's free-tier quota of that
 model was most likely used up by the checks themselves. Since then a 429 uses the fallback as well.
+With that change live, one more message was sent: `gemini-flash-latest` answered 429, `gemini-3.5-flash-lite` took
+over and the full reply came in 1.7 seconds, in the coach format, ending in a closed save block (one word, one
+pattern) that the text did not mention. Both good replies came from the fallback model, and the Save button has not
+been pressed in the chat itself, so ARCH-2 still stays open.
 
 ## Snapshot
 
