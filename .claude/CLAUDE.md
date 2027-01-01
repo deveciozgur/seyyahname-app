@@ -77,8 +77,11 @@ here instead; this file is read by Claude Code only.
   `Secure`: Chrome accepts that on localhost, Safari may not.
 - To test signed-in routes, `POST /api/auth` with `{"pin": …}` and the `x-requested-with: seyyahname` header, then
   send the returned cookie. Read the PIN from `.env.local` inside the script; never print it.
-- Windows: stopping `npm run dev` from a tool can leave Next's `start-server.js` child listening on port 3000; check the
-  port and stop that process. `core.autocrlf` is `true`, so files copied in with LF endings differ only by line endings.
+- The preview configuration (`.claude/launch.json`, `app-dev`) runs the dev server on port 3020, because another
+  project on this machine uses 3000. `npm run dev` typed by hand in `app/` still uses 3000.
+- Windows: stopping the dev server from a tool can leave Next's `start-server.js` child listening on its port (3020
+  from the preview, 3000 by hand); check the port and stop that process. `core.autocrlf` is `true`, so files copied
+  in with LF endings differ only by line endings.
 - `npm ci` warns that `@google/genai` and `protobufjs` install scripts are not in npm's allow-scripts list; the app
   does not need them approved.
 - graphify (`/graphify`) keeps a local knowledge graph in `graphify-out/` (git-ignored); use it for architecture
