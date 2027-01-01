@@ -2,6 +2,12 @@
 
 Notable changes to Seyyahname. Newest first; dates are YYYY-MM-DD.
 
+## 2027-01-01
+
+### App
+- Dependency updates (lockfile only): `next` 16.5.3, `@google/genai` 3.12.0, `typescript` 7.1.2, `motion` 15.1.0,
+  `marked` 18.4.5, `@types/node` 26.6.12, `@types/react` 19.3.4.
+
 ## 2026-12-31
 
 ### App
