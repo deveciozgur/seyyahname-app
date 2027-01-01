@@ -8,6 +8,11 @@ Notable changes to Seyyahname. Newest first; dates are YYYY-MM-DD.
 - Dependency updates (lockfile only): `next` 16.5.3, `@google/genai` 3.12.0, `typescript` 7.1.2, `motion` 15.1.0,
   `marked` 18.4.5, `@types/node` 26.6.12, `@types/react` 19.3.4.
 
+### Docs
+- `.claude/CLAUDE.md`: the preview configuration runs the dev server on port 3020; `npm run dev` by hand stays on
+  3000.
+- `ARCHITECTURE_REVIEW.md`: status of 2027-01-01 (what is closed since 2026-12-13 and the four items still open).
+
 ## 2026-12-31
 
 ### App

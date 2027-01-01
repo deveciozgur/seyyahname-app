@@ -25,6 +25,15 @@ Stage 3 adds an optional SQLite store (`DATA_STORE=sqlite`, `storage-sqlite.ts`)
 ARCH-1 (d): in that store each word, pattern and history event is a row (`core/records.ts`), and the three files are written from the rows on read, so the rulebook's formats stay. ARCH-1 is done.
 Not done, and only worth it at a larger scale: the core logic still reads and writes whole files (a save rewrites a file's rows), and the file store has no records.
 
+**Status (2027-01-01):** CI-1 is done (4279cd4: `permissions`, SHA-pinned actions, an `npm audit` step, Dependabot
+cooldown). DEP-1 does not apply on Hostinger, which builds every deploy into a folder of its own
+(`DEPLOYMENT.md`, "Keep the data outside the deploy folder"); the note in section 6 covers a VPS. Production runs
+the SQLite store since 2026-12-13. Owner tasks: the uptime monitor is set up, the Gemini project is on the free tier
+(the owner tracks it; no budget cap), and Hostinger's backups include the data folder. Still open: SEC-3 (read the
+X-Forwarded-For hop count from the live sign-in log), TEST-1 (no component or end-to-end tests; the CI smoke test
+does not call `/api/health` or do a sign-in and save), ARCH-2 (watch in live use whether Gemini writes the save
+block reliably), and the Dependabot pull requests.
+
 ## Snapshot
 
 | | |
