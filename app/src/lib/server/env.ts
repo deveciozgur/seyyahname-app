@@ -42,6 +42,14 @@ export const env = {
     return str('GEMINI_MODEL', 'gemini-flash-latest');
   },
   /**
+   * The model a call moves to once when GEMINI_MODEL answers 503 ("experiencing high demand"). A stable
+   * Flash-Lite model by default; "off" (or the same name as GEMINI_MODEL) turns the fallback off.
+   */
+  get geminiFallbackModel() {
+    const model = str('GEMINI_FALLBACK_MODEL', 'gemini-3.5-flash-lite');
+    return model.toLowerCase() === 'off' || model === this.geminiModel ? '' : model;
+  },
+  /**
    * Only for tests against a local stand-in; empty means Google's endpoint. The API key is sent to this host,
    * so only https URLs or a plain-http loopback address are accepted; anything else falls back to Google.
    */

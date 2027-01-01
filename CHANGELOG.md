@@ -5,6 +5,11 @@ Notable changes to Seyyahname. Newest first; dates are YYYY-MM-DD.
 ## 2027-01-01
 
 ### App
+- Gemini fallback: when `GEMINI_MODEL` answers 503 ("This model is currently experiencing high demand", seen on
+  the live site for hours on 2027-01-01), the same chat or feedback request goes once to `GEMINI_FALLBACK_MODEL`
+  (default `gemini-3.5-flash-lite`; `off` turns it off). A chat reply moves over only before its first word. Other
+  errors (key, rate limit, missing model, time limit) do not use it, and the second call is not counted against
+  the AI quota. A missing fallback model names `GEMINI_FALLBACK_MODEL` in its message.
 - Dependency updates (lockfile only): `next` 16.5.3, `@google/genai` 3.12.0, `typescript` 7.1.2, `motion` 15.1.0,
   `marked` 18.4.5, `@types/node` 26.6.12, `@types/react` 19.3.4.
 - Fonts: `@fontsource-variable/geist` and `geist-mono` 6.0.2 (from 5.3.1). Same family names, weights and

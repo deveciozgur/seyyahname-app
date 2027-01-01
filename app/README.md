@@ -66,6 +66,7 @@ Environment variables (hosting panel, or `app/.env` / `.env.local`). Template: `
 | `TRUST_PROXY` | empty | `1` behind a reverse proxy that appends the visitor address to `X-Forwarded-For`; without it the PIN lock counts every visitor as one address |
 | `GEMINI_API_KEY` | none | Enables the Coach chat and AI feedback |
 | `GEMINI_MODEL` | `gemini-flash-latest` | Gemini model id |
+| `GEMINI_FALLBACK_MODEL` | `gemini-3.5-flash-lite` | The model a call moves to once when `GEMINI_MODEL` answers 503; `off` turns it off |
 | `AI_DAILY_LIMIT` | `300` | Gemini calls allowed in any 24 hours (plus 15 per minute); past it the app answers 429 and Studio uses offline feedback |
 | `UNLOCK_DIGIT_BOXES` | empty | `1`: digit boxes on the lock screen for a numeric PIN (reveals its length) |
 | `COACH_RULES_FILE` | `CLAUDE.md` next to the server or one folder up | Path to the coach rulebook |

@@ -8,7 +8,7 @@ import { createStorage } from './storage.ts';
 import { createSessionToken, revokeAllTokens, verifySessionToken } from './session.ts';
 import { AI_PER_MINUTE, GLOBAL_MAX_FAILS, MAX_FAILS, WINDOW_MS, aiBusyMessage, clientIp, createAiQuota, createLimiter, filePersist, proxyTrace } from './rate-limit.ts';
 import { curriculumContext } from './coach-prompt.ts';
-import { GeminiError, chatContents, geminiMessage, generateFeedbackJson } from './gemini.ts';
+import { chatContents, GeminiError, geminiMessage, generateFeedbackJson, streamChat } from './gemini.ts';
 import { contentSecurityPolicy, createNonce } from './csp.ts';
 import { readBodyText, readJsonObject } from './body.ts';
 import { APP_VERSION, configProblem, isSafeBaseUrl } from './env.ts';
@@ -392,6 +392,85 @@ test('a feedback request stops upstream when the client aborts', async (t) => {
   ac.abort();
   await assert.rejects(pending, (e: unknown) => e instanceof GeminiError);
   await upstreamClosed;
+});
+
+/** A stand-in Gemini that answers 503 for the default model and a normal reply for any other. Returns the paths seen. */
+async function busyPrimary(t: TestContext, busyStatus = 503) {
+  const seen: string[] = [];
+  const saved = process.env.GEMINI_FALLBACK_MODEL;
+  t.after(() => {
+    if (saved === undefined) delete process.env.GEMINI_FALLBACK_MODEL;
+    else process.env.GEMINI_FALLBACK_MODEL = saved;
+  });
+  delete process.env.GEMINI_FALLBACK_MODEL;
+  t.mock.method(console, 'error', () => {});
+  await standInGemini(t, (req, res) => {
+    const url = req.url ?? '';
+    seen.push(url.split('?')[0]);
+    req.resume();
+    req.on('end', () => {
+      const model = /\/models\/([^:]+):/.exec(url)?.[1] ?? '';
+      if (model === 'gemini-flash-latest') {
+        res.statusCode = busyStatus;
+        res.setHeader('content-type', 'application/json');
+        res.end(JSON.stringify({ error: { code: busyStatus, message: 'This model is currently experiencing high demand.', status: 'UNAVAILABLE' } }));
+        return;
+      }
+      const reply = { candidates: [{ content: { role: 'model', parts: [{ text: `{"from":"${model}"}` }] }, finishReason: 'STOP' }], modelVersion: model };
+      if (url.includes(':streamGenerateContent')) {
+        res.setHeader('content-type', 'text/event-stream');
+        res.end(`data: ${JSON.stringify(reply)}\n\n`);
+      } else {
+        res.setHeader('content-type', 'application/json');
+        res.end(JSON.stringify(reply));
+      }
+    });
+  });
+  return seen;
+}
+
+test('a 503 from the Gemini model moves the feedback request to the fallback model once', async (t) => {
+  const seen = await busyPrimary(t);
+  let counted = 0;
+  const out = await generateFeedbackJson('system', 'prompt', undefined, undefined, () => counted++);
+  assert.equal(out.text, '{"from":"gemini-3.5-flash-lite"}');
+  assert.equal(out.model, 'gemini-3.5-flash-lite');
+  assert.deepEqual(seen, ['/v1beta/models/gemini-flash-latest:generateContent', '/v1beta/models/gemini-3.5-flash-lite:generateContent']);
+  assert.equal(counted, 0, 'the call that got the 503 is not counted twice');
+
+  process.env.GEMINI_FALLBACK_MODEL = 'another-model';
+  assert.equal((await generateFeedbackJson('system', 'prompt')).model, 'another-model');
+});
+
+test('the fallback can be turned off, and only a 503 uses it', async (t) => {
+  const seen = await busyPrimary(t);
+  for (const off of ['off', 'OFF', 'gemini-flash-latest']) {
+    process.env.GEMINI_FALLBACK_MODEL = off;
+    seen.length = 0;
+    await assert.rejects(generateFeedbackJson('system', 'prompt'), (e: unknown) => e instanceof GeminiError && e.message === 'Gemini error (503). Please try again');
+    assert.equal(seen.length, 1, off);
+  }
+});
+
+test('a rate limit or a missing model does not use the fallback', async (t) => {
+  for (const [status, message] of [[429, /rate limit/], [404, /"gemini-flash-latest" was not found\. Check GEMINI_MODEL/]] as const) {
+    const seen = await busyPrimary(t, status);
+    await assert.rejects(generateFeedbackJson('system', 'prompt'), (e: unknown) => e instanceof GeminiError && message.test(e.message));
+    assert.equal(seen.length, 1, String(status));
+  }
+});
+
+test('a 503 before the first word moves the chat stream to the fallback model', async (t) => {
+  const seen = await busyPrimary(t);
+  const chunks: string[] = [];
+  for await (const text of streamChat('system', [{ role: 'user', parts: [{ text: 'hello' }] }], new AbortController().signal)) chunks.push(text);
+  assert.deepEqual(chunks, ['{"from":"gemini-3.5-flash-lite"}']);
+  assert.deepEqual(seen, ['/v1beta/models/gemini-flash-latest:streamGenerateContent', '/v1beta/models/gemini-3.5-flash-lite:streamGenerateContent']);
+
+  process.env.GEMINI_FALLBACK_MODEL = 'off';
+  await assert.rejects(async () => {
+    for await (const _ of streamChat('system', [{ role: 'user', parts: [{ text: 'hello' }] }], new AbortController().signal)) void _;
+  }, (e: unknown) => e instanceof GeminiError && /Gemini error \(503\)/.test(e.message));
 });
 
 test('the CSP runs scripts only with the nonce and loads nothing from other origins', () => {

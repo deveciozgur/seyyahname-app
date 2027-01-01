@@ -40,16 +40,25 @@ export class GeminiError extends Error {
 }
 
 /** A learner-readable message for an SDK or network failure. */
-export function geminiMessage(err: unknown): string {
+export function geminiMessage(err: unknown, model: string = env.geminiModel): string {
   const status = err instanceof ApiError ? err.status : 0;
   const msg = err instanceof Error ? err.message : String(err);
   if ((status === 400 && /api key/i.test(msg)) || status === 401 || status === 403) return 'Gemini rejected the API key';
-  if (status === 404) return `Gemini model "${env.geminiModel}" was not found. Check GEMINI_MODEL`;
+  if (status === 404) return `Gemini model "${model}" was not found. Check ${model === env.geminiModel ? 'GEMINI_MODEL' : 'GEMINI_FALLBACK_MODEL'}`;
   if (status === 429) return 'Gemini rate limit reached. Please try again in a minute';
   // The raw message can carry upstream details (request ids, URLs, prompt fragments): log the start of it, don't send it.
   console.error('Gemini request failed', status || 'no connection', msg.slice(0, 300));
   return `Gemini error (${status || 'no connection'}). Please try again`;
 }
+
+/**
+ * The models to try, in order. Google answers 503 when a model is short of capacity ("experiencing high demand"),
+ * sometimes for hours; the same request then goes once to GEMINI_FALLBACK_MODEL. Only a 503 moves on: a wrong
+ * key, a rate limit or a time-out would fail the same way on the other model. The call that got the 503 did no
+ * work, so the second one is not counted against the AI quota again.
+ */
+const modelsToTry = () => [env.geminiModel, ...(env.geminiFallbackModel ? [env.geminiFallbackModel] : [])];
+const overloaded = (err: unknown) => err instanceof ApiError && err.status === 503;
 
 /**
  * Triple-Layer feedback as JSON. A schema the model rejects (400) is retried in plain JSON mode; `beforeRetry`
@@ -60,23 +69,32 @@ export async function generateFeedbackJson(systemInstruction: string, prompt: st
   const contents: Content[] = [{ role: 'user', parts: [{ text: prompt }] }];
   const abortSignal = withTimeout(signal);
   const base = { systemInstruction, responseMimeType: 'application/json', temperature: 0.4, maxOutputTokens: 8192, abortSignal };
-  const call = (withSchema: boolean) => ai().models.generateContent({ model: env.geminiModel, contents, config: withSchema && schema ? { ...base, responseJsonSchema: schema } : base });
-  const fail = (err: unknown) => new GeminiError(timedOut(abortSignal) ? TIMEOUT_MESSAGE : geminiMessage(err), timedOut(abortSignal) ? 504 : 502);
-  let res;
-  try {
-    res = await call(true);
-  } catch (err) {
-    if (!(schema && err instanceof ApiError && err.status === 400 && !/api key/i.test(err.message))) throw fail(err);
-    beforeRetry?.();
+  const models = modelsToTry();
+  for (const [i, model] of models.entries()) {
+    const call = (withSchema: boolean) => ai().models.generateContent({ model, contents, config: withSchema && schema ? { ...base, responseJsonSchema: schema } : base });
+    const fail = (err: unknown) => new GeminiError(timedOut(abortSignal) ? TIMEOUT_MESSAGE : geminiMessage(err, model), timedOut(abortSignal) ? 504 : 502);
+    const last = i === models.length - 1;
+    let res;
     try {
-      res = await call(false);
-    } catch (retryErr) {
-      throw fail(retryErr);
+      res = await call(true);
+    } catch (err) {
+      if (overloaded(err) && !last && !abortSignal.aborted) {
+        console.error(`Gemini model "${model}" answered 503; trying "${models[i + 1]}"`);
+        continue;
+      }
+      if (!(schema && err instanceof ApiError && err.status === 400 && !/api key/i.test(err.message))) throw fail(err);
+      beforeRetry?.();
+      try {
+        res = await call(false);
+      } catch (retryErr) {
+        throw fail(retryErr);
+      }
     }
+    const text = res.text ?? '';
+    if (!text) throw new GeminiError(`Gemini returned no answer (${res.candidates?.[0]?.finishReason ?? res.promptFeedback?.blockReason ?? 'empty'})`);
+    return { text, model: res.modelVersion ?? model };
   }
-  const text = res.text ?? '';
-  if (!text) throw new GeminiError(`Gemini returned no answer (${res.candidates?.[0]?.finishReason ?? res.promptFeedback?.blockReason ?? 'empty'})`);
-  return { text, model: res.modelVersion ?? env.geminiModel };
+  throw new GeminiError('Gemini is not configured'); // not reached: modelsToTry() is never empty
 }
 
 /** The app's chat history as Gemini contents: roles user/model, the last 24 turns, starting with the learner. */
@@ -94,20 +112,38 @@ export function chatContents(messages: ChatMessage[]): Content[] {
 /** Streams the coach's reply as text chunks; aborting the signal stops the upstream request, as does the time limit. */
 export async function* streamChat(systemInstruction: string, contents: Content[], signal: AbortSignal): AsyncGenerator<string> {
   const abortSignal = withTimeout(signal);
-  const fail = (err: unknown) => new GeminiError(timedOut(abortSignal) ? TIMEOUT_MESSAGE : geminiMessage(err), timedOut(abortSignal) ? 504 : 502);
-  let stream;
-  try {
-    stream = await ai().models.generateContentStream({ model: env.geminiModel, contents, config: { systemInstruction, temperature: 0.7, maxOutputTokens: 4096, abortSignal } });
-  } catch (err) {
-    throw fail(err);
-  }
-  try {
-    for await (const chunk of stream) {
-      const text = chunk.text;
-      if (text) yield text;
+  const models = modelsToTry();
+  for (const [i, model] of models.entries()) {
+    const fail = (err: unknown) => new GeminiError(timedOut(abortSignal) ? TIMEOUT_MESSAGE : geminiMessage(err, model), timedOut(abortSignal) ? 504 : 502);
+    // A 503 moves to the next model only while nothing of this reply has been sent to the learner.
+    const moveOn = (err: unknown, sent: boolean) => overloaded(err) && !sent && i < models.length - 1 && !abortSignal.aborted;
+    let stream;
+    try {
+      stream = await ai().models.generateContentStream({ model, contents, config: { systemInstruction, temperature: 0.7, maxOutputTokens: 4096, abortSignal } });
+    } catch (err) {
+      if (moveOn(err, false)) {
+        console.error(`Gemini model "${model}" answered 503; trying "${models[i + 1]}"`);
+        continue;
+      }
+      throw fail(err);
     }
-  } catch (err) {
-    if (signal.aborted) return;
-    throw fail(err);
+    let sent = false;
+    try {
+      for await (const chunk of stream) {
+        const text = chunk.text;
+        if (text) {
+          sent = true;
+          yield text;
+        }
+      }
+      return;
+    } catch (err) {
+      if (signal.aborted) return;
+      if (moveOn(err, sent)) {
+        console.error(`Gemini model "${model}" answered 503; trying "${models[i + 1]}"`);
+        continue;
+      }
+      throw fail(err);
+    }
   }
 }
