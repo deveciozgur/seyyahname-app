@@ -44,6 +44,7 @@ Other commands, run in `app/`:
 ```bash
 npm test             # coach logic and server tests (Node test runner)
 npm run typecheck    # tsc --noEmit
+npm run test:e2e     # after a build: sign-in, a graded task, backup and restore over HTTP, with both stores
 npm run build        # production build into .next/standalone
 npm start            # node .next/standalone/server.js (port from $PORT, default 3000)
 ```

@@ -159,6 +159,8 @@ cd .. && git checkout "$(cat ../seyyahname-previous-commit)"     # keep the code
 
 It then smoke-tests the standalone build: it starts `npm start` on port 3100 with CI-only `APP_SECRET_PIN`, `APP_SESSION_SECRET` and a temporary `DATA_DIR`, and checks that `GET /api/auth` answers `"authenticated":false`, `GET /api/state` answers 401 and `/` redirects (307) to the lock screen. The server runs in production mode, so the CI PIN must meet the production rules (8+ characters, not `change-me`).
 
+A fuller end-to-end check, `npm run test:e2e` (`app/scripts/e2e.mjs`), is run by hand after a build: it starts the standalone server on port 3199 with a throwaway data folder and a generated PIN, and walks the lock screen, a wrong PIN, sign-in, a reading task graded by the server, a new word, the backup zip, a restore and sign-out, once with the file store and once with `DATA_STORE=sqlite`. It needs no Gemini key and no browser, so it does not cover the AI replies or what the pages show. CI does not run it yet.
+
 The smoke test runs without a proxy and leaves `TRUST_PROXY` unset. In production behind the hosting panel or Nginx, set `TRUST_PROXY=1` (see the environment table) so the PIN lock tells visitors apart.
 
 ## 9. Troubleshooting

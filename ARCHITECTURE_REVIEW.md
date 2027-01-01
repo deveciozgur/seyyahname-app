@@ -29,10 +29,23 @@ Not done, and only worth it at a larger scale: the core logic still reads and wr
 cooldown). DEP-1 does not apply on Hostinger, which builds every deploy into a folder of its own
 (`DEPLOYMENT.md`, "Keep the data outside the deploy folder"); the note in section 6 covers a VPS. Production runs
 the SQLite store since 2026-12-13. Owner tasks: the uptime monitor is set up, the Gemini project is on the free tier
-(the owner tracks it; no budget cap), and Hostinger's backups include the data folder. Still open: SEC-3 (read the
-X-Forwarded-For hop count from the live sign-in log), TEST-1 (no component or end-to-end tests; the CI smoke test
-does not call `/api/health` or do a sign-in and save), ARCH-2 (watch in live use whether Gemini writes the save
-block reliably), and the Dependabot pull requests.
+(the owner tracks it; no budget cap), and Hostinger's backups include the data folder. SEC-3 is closed (checked on the live site the same day): a sign-in attempt logs the caller's own public address
+as the last X-Forwarded-For entry, over IPv4 (3 entries) and over IPv6 (5 entries), and a forged
+`X-Forwarded-For` header sent by the client did not become the last entry. So the last hop is not a shared proxy
+address and `TRUST_PROXY_HOPS` is not needed. A dual-stack client has two addresses, so it gets the five tries per
+address twice; the lock across all addresses still applies. The same log showed two `server.start` lines two
+minutes apart with different process ids, so Hostinger restarts or adds processes on its own: the PIN and AI limits
+kept in `DATA_DIR/.limits.json` (SCALE-1) are what carries across.
+
+TEST-1: `npm run test:e2e` (`app/scripts/e2e.mjs`) now walks the built server end to end over HTTP with both
+stores (sign-in, a graded task, backup, restore, sign-out). Still open there: CI does not run it (a one-line step in
+`ci.yml`, which needs the owner), and nothing tests what the pages show, because the server sends only the page
+frame and the views fill it in the browser; that needs a browser test runner, a new dependency.
+
+ARCH-2 is still open. On 2027-01-01 the live Coach chat could not be observed: of the seven attempts recorded one got a
+reply and the others ended in `Gemini error (503)` or the 90-second time limit with no text (free-tier
+`gemini-flash-latest`; the keep-alive pings arrived every 15 seconds, so the hosting proxy does not buffer the
+stream). Whether the reply ends with a usable save block has to be watched on a day when Gemini answers.
 
 ## Snapshot
 

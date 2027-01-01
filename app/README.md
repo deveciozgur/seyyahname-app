@@ -8,6 +8,7 @@ cp .env.example .env   # set APP_SECRET_PIN (and GEMINI_API_KEY for AI feedback)
 npm run dev            # http://localhost:3000
 npm test               # node --test: coach logic (src/lib/core) and server layer (src/lib/server)
 npm run typecheck      # tsc --noEmit
+npm run test:e2e       # after `npm run build`: the built server end to end (scripts/e2e.mjs), file store and SQLite
 npm run build          # next build --webpack → .next/standalone (+ public/, static/, CLAUDE.md copied in)
 npm start              # node .next/standalone/server.js, port from $PORT (default 3000)
 ```
