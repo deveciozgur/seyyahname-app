@@ -54,6 +54,12 @@ With that change live, one more message was sent: `gemini-flash-latest` answered
 over and the full reply came in 1.7 seconds, in the coach format, ending in a closed save block (one word, one
 pattern) that the text did not mention. Both good replies came from the fallback model, and the Save button has not
 been pressed in the chat itself, so ARCH-2 still stays open.
+ARCH-2 was then closed the same evening in the live chat itself: one message ("Yesterday I go to the cinema…") got a
+full coach reply in 4.6 seconds, the "Keep from this reply" box offered one word and one pattern, and Save to vault
+answered "Saved: 1 word and 1 polish pattern". The Vault then listed the word (`went`, A2, due the next day, ease
+2.50, reps 0) and `error_ledger.md` had the pattern as Active row 1 (Verb Tense, count 1). That is three live
+replies, each with a valid block. All three came from `gemini-3.5-flash-lite` after a 429 from
+`gemini-flash-latest`, whose quota was still used up; a reply from that model itself has not been observed.
 
 ## Snapshot
 
