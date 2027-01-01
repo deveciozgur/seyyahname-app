@@ -38,8 +38,7 @@ minutes apart with different process ids, so Hostinger restarts or adds processe
 kept in `DATA_DIR/.limits.json` (SCALE-1) are what carries across.
 
 TEST-1: `npm run test:e2e` (`app/scripts/e2e.mjs`) now walks the built server end to end over HTTP with both
-stores (sign-in, a graded task, backup, restore, sign-out). Still open there: CI does not run it (a one-line step in
-`ci.yml`, which needs the owner), and nothing tests what the pages show, because the server sends only the page
+stores (sign-in, a graded task, backup, restore, sign-out). CI runs it after the build. Still open there: nothing tests what the pages show, because the server sends only the page
 frame and the views fill it in the browser; that needs a browser test runner, a new dependency.
 
 ARCH-2 is still open. On 2027-01-01 the live Coach chat could not be observed: of the seven attempts recorded one got a

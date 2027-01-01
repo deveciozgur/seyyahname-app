@@ -15,7 +15,8 @@ Notable changes to Seyyahname. Newest first; dates are YYYY-MM-DD.
   throwaway data folder and a generated PIN. Lock screen and its nonce CSP, a wrong PIN, sign-in, page titles and
   `no-store`, a reading task graded by the server (XP, function slot, key words, session log), a new word, the
   backup zip, a restore with its undo copy and sign-out; once with the file store and once with `DATA_STORE=sqlite`.
-  No Gemini key and no browser, so AI replies and what the pages show are not covered. CI does not run it yet.
+  No Gemini key and no browser, so AI replies and what the pages show are not covered. CI runs it after the build
+  (`.github/workflows/ci.yml`).
 
 ### Docs
 - `.claude/CLAUDE.md`: the preview configuration runs the dev server on port 3020; `npm run dev` by hand stays on
