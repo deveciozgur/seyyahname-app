@@ -42,7 +42,8 @@ export const env = {
     return str('GEMINI_MODEL', 'gemini-flash-latest');
   },
   /**
-   * The model a call moves to once when GEMINI_MODEL answers 503 ("experiencing high demand"). A stable
+   * The model a call moves to once when GEMINI_MODEL answers 503 ("experiencing high demand") or 429 (its quota
+   * is used up). A stable
    * Flash-Lite model by default; "off" (or the same name as GEMINI_MODEL) turns the fallback off.
    */
   get geminiFallbackModel() {

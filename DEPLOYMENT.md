@@ -53,7 +53,7 @@ Open the panel's "Environment variables" section (template: `app/.env.example`).
 | `TRUST_PROXY` | Behind a proxy | Set to `1` when a reverse proxy (the hosting panel, Nginx) sits in front of the app and appends the visitor address to `X-Forwarded-For`. Leave it empty without a proxy: the client could forge that header, so it is ignored and the PIN lock counts all visitors as one address. |
 | `GEMINI_API_KEY` | Recommended | Enables the coach chat and AI feedback. Without it, the offline feedback engine runs. |
 | `GEMINI_MODEL` | No | Defaults to `gemini-flash-latest` (Google's current Flash model). |
-| `GEMINI_FALLBACK_MODEL` | No | Defaults to `gemini-3.5-flash-lite`. When `GEMINI_MODEL` answers 503 ("experiencing high demand"), the same request goes once to this model; the server log says so. `off` turns the fallback off. A versioned name: replace it when Google retires that model. |
+| `GEMINI_FALLBACK_MODEL` | No | Defaults to `gemini-3.5-flash-lite`. When `GEMINI_MODEL` answers 503 ("experiencing high demand") or 429 (its quota is used up; on the free tier each model has its own), the same request goes once to this model; the server log says so. `off` turns the fallback off. A versioned name: replace it when Google retires that model. |
 | `DATA_DIR` | No | Data folder. Relative paths start at the `app/` folder; safest is an absolute path outside the app (`/home/USER/seyyahname-data`). **On a host that builds every deploy into a new folder, a relative path loses the data on each deploy**; see "Keep the data outside the deploy folder" below. |
 | `DATA_STORE` | No | Leave empty to keep the coach files as files in `DATA_DIR` (the default). `sqlite` keeps them as rows in `DATA_DIR/seyyahname.db` instead; see "SQLite store" below before setting it. Needs Node 22.13 or newer. |
 | `SESSION_DAYS` | No | Session length in days (default 7, at most 90). |
@@ -174,6 +174,6 @@ The smoke test runs without a proxy and leaves `TRUST_PROXY` unset. In productio
 | Chat replies arrive all at once instead of streaming | The reverse proxy is buffering the response: set `proxy_buffering off;` in Nginx. |
 | `TurbopackInternalError` / PostCSS panic during the build | Make sure the build runs `next build --webpack` (the `build` script in `app/package.json`). |
 | "Gemini model … was not found" | Fix the variable the message names: `GEMINI_MODEL` (e.g. `gemini-flash-latest`) or `GEMINI_FALLBACK_MODEL`. |
-| "Gemini error (503)" | Google's model is short of capacity and the fallback model was too (or is `off`). Try later, or set `GEMINI_MODEL` to another model. |
+| "Gemini error (503)" or "Gemini rate limit reached" | Google's model is short of capacity, or the key's quota for it is used up, and the fallback model answered the same (or is `off`). Try later (the free tier's daily quota resets once a day), or set `GEMINI_MODEL` to another model. |
 | "Gemini rejected the API key" | Check `GEMINI_API_KEY`. |
 | Page styles do not load | The `postbuild` step may not have run after `npm run build`: `node scripts/standalone-assets.mjs`. |

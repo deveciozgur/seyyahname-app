@@ -45,6 +45,11 @@ ARCH-2 is still open. On 2027-01-01 the live Coach chat could not be observed: o
 reply and the others ended in `Gemini error (503)` or the 90-second time limit with no text (free-tier
 `gemini-flash-latest`; the keep-alive pings arrived every 15 seconds, so the hosting proxy does not buffer the
 stream). Whether the reply ends with a usable save block has to be watched on a day when Gemini answers.
+Later that day (9c30bdf, a fallback model on a 503) one live reply came through `gemini-3.5-flash-lite` in 10
+seconds: it streamed in 13 chunks and ended with a closed save block holding two valid words, with no mention of
+the block in the text. That is one reply from the fallback model, so ARCH-2 stays open. The other tries then got
+429 from `gemini-flash-latest` within 0.2 seconds, two minutes apart as well: the day's free-tier quota of that
+model was most likely used up by the checks themselves. Since then a 429 uses the fallback as well.
 
 ## Snapshot
 

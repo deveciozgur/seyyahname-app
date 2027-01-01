@@ -442,7 +442,7 @@ test('a 503 from the Gemini model moves the feedback request to the fallback mod
   assert.equal((await generateFeedbackJson('system', 'prompt')).model, 'another-model');
 });
 
-test('the fallback can be turned off, and only a 503 uses it', async (t) => {
+test('the fallback can be turned off', async (t) => {
   const seen = await busyPrimary(t);
   for (const off of ['off', 'OFF', 'gemini-flash-latest']) {
     process.env.GEMINI_FALLBACK_MODEL = off;
@@ -452,11 +452,17 @@ test('the fallback can be turned off, and only a 503 uses it', async (t) => {
   }
 });
 
-test('a rate limit or a missing model does not use the fallback', async (t) => {
-  for (const [status, message] of [[429, /rate limit/], [404, /"gemini-flash-latest" was not found\. Check GEMINI_MODEL/]] as const) {
-    const seen = await busyPrimary(t, status);
+test('a used-up quota (429) uses the fallback too; a missing model or a rejected key does not', async (t) => {
+  const seen = await busyPrimary(t, 429);
+  assert.equal((await generateFeedbackJson('system', 'prompt')).model, 'gemini-3.5-flash-lite');
+  assert.equal(seen.length, 2);
+  process.env.GEMINI_FALLBACK_MODEL = 'off';
+  await assert.rejects(generateFeedbackJson('system', 'prompt'), (e: unknown) => e instanceof GeminiError && /rate limit/.test(e.message));
+
+  for (const [status, message] of [[404, /"gemini-flash-latest" was not found\. Check GEMINI_MODEL/], [403, /rejected the API key/]] as const) {
+    const calls = await busyPrimary(t, status);
     await assert.rejects(generateFeedbackJson('system', 'prompt'), (e: unknown) => e instanceof GeminiError && message.test(e.message));
-    assert.equal(seen.length, 1, String(status));
+    assert.equal(calls.length, 1, String(status));
   }
 });
 
