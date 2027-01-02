@@ -17,6 +17,16 @@ Notable changes to Seyyahname. Newest first; dates are YYYY-MM-DD.
   Gemini model often left the labels out. Chat replies no longer carry the Session Progress Footprint, because a
   chat earns no XP and the numbers in it were made up.
 
+### Tests
+- `npm run test:components` (Vitest, Testing Library, jsdom; `app/tests/components`): the coach chat (a reply without
+  its save block, Save to vault, a failed save, a failed chat, HTML shown as text, no Gemini key), a reading task
+  (checked only when complete, answers sent instead of a score, retry), the warm-up and the feedback card's order.
+- `npm run test:browser` (Playwright, Chromium; `app/tests/browser`): the built server with a stand-in Gemini. Lock
+  screen and Lock, a reading task whose words reach the vault, a chat word saved with its Turkish meaning, and every
+  page on a desktop and a phone screen: one main heading, no sideways scrolling, nothing in the console.
+- New development dependencies only: `vitest`, `jsdom`, `@testing-library/react`, `dom` and `user-event`,
+  `@playwright/test`. The running app does not use them. CI runs both suites.
+
 ## 2027-01-01
 
 ### App

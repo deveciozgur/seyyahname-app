@@ -31,8 +31,11 @@ jobs:
       - run: npm audit --omit=dev --audit-level=high
       - run: npm run typecheck
       - run: npm test
+      - run: npm run test:components
       - run: npm run build
       - run: npm run test:e2e
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:browser
       - name: Smoke test the standalone server
         env:
           APP_SECRET_PIN: ci-pin-1234

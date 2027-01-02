@@ -10,7 +10,9 @@
     "start": "node .next/standalone/server.js",
     "typecheck": "tsc --noEmit",
     "test": "node --import ./scripts/test-hooks.mjs --test src/lib/core/*.test.ts src/lib/server/*.test.ts",
-    "test:e2e": "node scripts/e2e.mjs"
+    "test:components": "vitest run",
+    "test:e2e": "node scripts/e2e.mjs",
+    "test:browser": "playwright test"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^6.0.2",
@@ -25,12 +27,18 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/postcss": "^4.3.3",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.15",
     "@types/node": "^26.6.5",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "jsdom": "^31.3.0",
     "tailwindcss": "^4.3.3",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
   },
   "engines": {
     "node": ">=22.18"

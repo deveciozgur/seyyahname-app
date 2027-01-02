@@ -32,6 +32,9 @@ here instead; this file is read by Claude Code only.
 - `npm test`: Node's test runner over `src/lib/core/*.test.ts` and `src/lib/server/*.test.ts`, with
   `scripts/test-hooks.mjs` mapping `next/server` for Node. Node cannot resolve the `@/` alias, so route files,
   `proxy.ts` and everything under `src/lib` import with relative `.ts` paths (`routes.test.ts` calls the handlers).
+- `npm run test:components`: Vitest and Testing Library in jsdom over `tests/components`, with `@/api` mocked.
+- `npm run test:browser` (after a build): Playwright over `tests/browser`, against the standalone server on port 3197
+  with a stand-in Gemini on 3198. Once per machine: `npx playwright install chromium`.
 - `npm run typecheck`: `tsc --noEmit`. `strictNullChecks`, `noImplicitAny`, `noUnusedLocals` and
   `noUnusedParameters` are on and act as the lint gate (there is no ESLint config); `strict` itself stays off.
   Shared shapes (`Profile`, `ActivityInput`, `Feedback`, `Task`) live in `src/lib/core/types.ts`; the practice

@@ -8,7 +8,9 @@ cp .env.example .env   # set APP_SECRET_PIN (and GEMINI_API_KEY for AI feedback)
 npm run dev            # http://localhost:3000
 npm test               # node --test: coach logic (src/lib/core) and server layer (src/lib/server)
 npm run typecheck      # tsc --noEmit
+npm run test:components  # React components in jsdom (tests/components, Vitest and Testing Library)
 npm run test:e2e       # after `npm run build`: the built server end to end (scripts/e2e.mjs), file store and SQLite
+npm run test:browser   # after `npm run build`: the app in Chromium (tests/browser, Playwright); once: npx playwright install chromium
 npm run build          # next build --webpack → .next/standalone (+ public/, static/, CLAUDE.md copied in)
 npm start              # node .next/standalone/server.js, port from $PORT (default 3000)
 ```

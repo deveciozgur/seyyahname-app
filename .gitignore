@@ -5,6 +5,9 @@ out/
 dist/
 release/
 *.tsbuildinfo
+# Playwright traces and reports (npm run test:browser)
+test-results/
+playwright-report/
 next-env.d.ts
 
 # Secrets: every .env file except the committed template
