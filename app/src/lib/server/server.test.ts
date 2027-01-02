@@ -7,7 +7,7 @@ import path from 'node:path';
 import { createStorage } from './storage.ts';
 import { createSessionToken, revokeAllTokens, verifySessionToken } from './session.ts';
 import { AI_PER_MINUTE, GLOBAL_MAX_FAILS, MAX_FAILS, WINDOW_MS, aiBusyMessage, clientIp, createAiQuota, createLimiter, filePersist, proxyTrace } from './rate-limit.ts';
-import { curriculumContext } from './coach-prompt.ts';
+import { chatInstruction, curriculumContext } from './coach-prompt.ts';
 import { chatContents, GeminiError, geminiMessage, generateFeedbackJson, streamChat } from './gemini.ts';
 import { contentSecurityPolicy, createNonce } from './csp.ts';
 import { readBodyText, readJsonObject } from './body.ts';
@@ -313,6 +313,16 @@ test('curriculum context follows the active band and points Polish to the next o
   assert.match(ctx, /move the learner toward A2\.1/);
   assert.match(ctx, /no relative clauses/);
   assert.match(curriculumContext({ sub_band: 'C1.1' }), /nuanced, idiomatic/);
+});
+
+test('the chat asks for Turkish meanings in the save block, at every level', () => {
+  for (const band of ['A1.1', 'C1.1']) {
+    const text = chatInstruction({ sub_band: band }, '{}');
+    const sample = JSON.parse(/```save\n(.*)\n```/.exec(text)?.[1] ?? 'null');
+    assert.equal(sample?.words[0].meaning, 'kısa Türkçe anlam', 'the sample the model copies shows a Turkish meaning');
+    assert.match(text, /"meaning" is always in Turkish, at every level/);
+    assert.doesNotMatch(text, /short English meaning/);
+  }
 });
 
 test('chat contents keep user/model turns and start with the learner', () => {

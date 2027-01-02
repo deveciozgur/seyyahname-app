@@ -268,12 +268,13 @@ test('error ledger: the key form credits correct use in a new sentence and joins
 test('coach chat: saved words and patterns reach the vault, the ledger and the session log', async () => {
   const before = await store.readProfile();
   const r = await store.saveFromChat({
-    words: [{ word: 'itinerary', meaning: 'a plan of a journey', cefr: 'B1', example: 'Our itinerary includes Rome.' }, { word: 'get up' }],
+    words: [{ word: 'itinerary', meaning: 'seyahat planı, güzergâh', cefr: 'B1', example: 'Our itinerary includes Rome.' }, { word: 'get up' }],
     patterns: [{ category: 'Prepositions', before: 'I arrived to Rome', after: 'I arrived in Rome', rule: 'arrive in a city' }],
   });
   assert.deepEqual(r.added.map((w) => w.original), ['itinerary'], 'a word already in the vault is not added twice');
   assert.equal(r.added[0].stage, '1d');
   assert.equal(r.added[0].ease, '2.50');
+  assert.match(await fs.readFile(path.join(tmp, 'vocabulary.md'), 'utf8'), /\| itinerary \|  \| seyahat planı, güzergâh \| B1 \|/, 'the Turkish meaning is in the Meaning (TR) column');
   assert.equal(r.logged.length, 1);
   assert.equal(r.profile.gamification.xp_total, before.gamification.xp_total, 'a chat save earns no XP');
   assert.ok(r.profile.srs_queue.some((q) => q.word === 'itinerary'));

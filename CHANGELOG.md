@@ -2,6 +2,13 @@
 
 Notable changes to Seyyahname. Newest first; dates are YYYY-MM-DD.
 
+## 2027-01-02
+
+### App
+- Coach chat: words saved with "Save to vault" now get a Turkish meaning in the `Meaning (TR)` column. The chat
+  instruction asked Gemini for a short English one. Curriculum words keep their English explanations, and words
+  saved earlier are not changed.
+
 ## 2027-01-01
 
 ### App

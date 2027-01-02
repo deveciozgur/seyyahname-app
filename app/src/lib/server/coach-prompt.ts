@@ -76,7 +76,8 @@ export const chatInstruction = (profile: Record<string, any>, learnerState: stri
   'You cannot write to vocabulary.md, error_ledger.md or the session log yourself, so never say you added a word or noted a pattern. ' +
   'The learner can: when a reply teaches a word or phrase worth keeping, or polishes a slip in the learner\'s own message, end that reply with one fenced block exactly like this ' +
   '(the app hides it and shows a "Save to vault" button under your reply):\n' +
-  '```save\n{"words":[{"word":"…","meaning":"short English meaning","cefr":"A2","example":"one example sentence"}],"patterns":[{"category":"Articles","before":"the learner\'s words","after":"the natural form","rule":"one short rule"}]}\n```\n' +
+  '```save\n{"words":[{"word":"…","meaning":"kısa Türkçe anlam","cefr":"A2","example":"one example sentence"}],"patterns":[{"category":"Articles","before":"the learner\'s words","after":"the natural form","rule":"one short rule"}]}\n```\n' +
   `Rules for the block: valid JSON on one line; at most ${MAX_CHAT_WORDS} words and ${MAX_CHAT_PATTERNS} patterns; only words that are not in the learner's vault already; ` +
+  '"meaning" is always in Turkish, at every level, although the rest of your reply is in English: the short Turkish equivalent of the word as the example uses it (e.g. "itinerary" -> "seyahat planı"), never an English definition; ' +
   '"before" quotes the learner\'s own words, as short as the pattern allows; leave out an empty list; no block at all when there is nothing new to keep. ' +
   'Do not mention the block or its JSON in your text; you may say once that the words can be saved with the button below.';
