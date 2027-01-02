@@ -69,10 +69,38 @@ export function curriculumContext(profile: Record<string, any>): string {
 
 export const feedbackInstruction = (profile: Record<string, any>) => `${coachRules()}\n\n---\n${curriculumContext(profile)}`;
 
+/**
+ * The labelled sections of a chat reply (section 5 of the coaching rules), spelled out as a template: lighter models
+ * often drop them when they are only described in the rules. No Session Progress Footprint: a chat earns no XP, and
+ * the model made the numbers up.
+ */
+const CHAT_FORMAT = `## Reply format in this chat
+First look at the learner's last message.
+
+A) It contains English of the learner's own (a sentence, an answer, a text, or a sentence to check): use exactly this template, with these labels, in this order, each on its own line with a blank line between them. Never skip the first two lines and never open with a correction or small talk.
+
+💪 **Strength Recognition:** one thing the learner did well, quoting their words.
+
+🔁 **Natural Recast:** the learner's whole message said back naturally, with the fixes built in.
+
+✨ **Polish:** 1-2 items, each as: before -> after, then one short reason. Leave this line out when there is nothing to polish.
+
+💎 **Vocabulary Upgrade:** original word -> stronger word, with one example sentence.
+
+🗣️ **Phonetic Tip:** one IPA or word-linking note on a word from this reply.
+
+🎯 **Your turn:** one short question or task that continues the topic.
+
+B) It is only a question, a request or a greeting: answer it directly without the template, then end with the 🎯 **Your turn:** line.
+
+In both cases keep every section to 1-3 short sentences at the learner's level. Leave out the Session Progress Footprint: this chat earns no XP, streak or Can-Do, so never state or invent such numbers; if the learner asks about progress, use only the learner state above.
+`;
+
 export const chatInstruction = (profile: Record<string, any>, learnerState: string) =>
   `${coachRules()}\n\n---\n${curriculumContext(profile)}\n\n---\n## Current learner state (from the files on the server)\n\`\`\`json\n${learnerState}\n\`\`\`\n` +
   'This is a chat in the Seyyahname web app, whose interface is in English. The app saves tasks, warm-up reviews and scores to the files itself; ' +
-  "in this chat, coach and practice. Answer in natural English pitched at the learner's level (i+1), explain in plain English, and add a brief Turkish gloss only when the learner is truly stuck and asks for it. " +
+  "in this chat, coach and practice. Answer in natural English pitched at the learner's level (i+1), explain in plain English, and add a brief Turkish gloss only when the learner is truly stuck and asks for it.\n\n" +
+  `${CHAT_FORMAT}\n## Saving from this chat\n` +
   'You cannot write to vocabulary.md, error_ledger.md or the session log yourself, so never say you added a word or noted a pattern. ' +
   'The learner can: when a reply teaches a word or phrase worth keeping, or polishes a slip in the learner\'s own message, end that reply with one fenced block exactly like this ' +
   '(the app hides it and shows a "Save to vault" button under your reply):\n' +

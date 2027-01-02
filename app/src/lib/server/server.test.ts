@@ -325,6 +325,15 @@ test('the chat asks for Turkish meanings in the save block, at every level', () 
   }
 });
 
+test('the chat spells out the labelled reply sections in order and asks for no progress numbers', () => {
+  const text = chatInstruction({ sub_band: 'A1.1' }, '{"xp":0}');
+  const format = text.slice(text.indexOf('## Reply format in this chat'), text.indexOf('## Saving from this chat'));
+  const at = ['💪 **Strength Recognition:**', '🔁 **Natural Recast:**', '✨ **Polish:**', '💎 **Vocabulary Upgrade:**', '🗣️ **Phonetic Tip:**', '🎯 **Your turn:**'].map((label) => format.indexOf(label));
+  assert.ok(at.every((n, i) => n > (i ? at[i - 1] : 0)), `labels in order: ${at.join(', ')}`);
+  assert.match(format, /Leave out the Session Progress Footprint/);
+  assert.ok(text.indexOf('```save') > text.indexOf('## Saving from this chat'), 'the save block comes after the format');
+});
+
 test('chat contents keep user/model turns and start with the learner', () => {
   const c = chatContents([
     { role: 'assistant', content: 'hi' },

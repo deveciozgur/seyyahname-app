@@ -12,6 +12,10 @@ Notable changes to Seyyahname. Newest first; dates are YYYY-MM-DD.
   that has no answer after 45, goes to `GEMINI_FALLBACK_MODEL`; the log says "gave no answer in 15 s". On the live
   site `gemini-flash-latest` held a chat for about 84 seconds before its 503, close to the 90-second limit for the
   whole call. A reply that has started is never cut off by this.
+- Coach chat: the instruction now spells out the reply format as a template (Strength Recognition, Natural Recast,
+  Polish, Vocabulary Upgrade, Phonetic Tip, Your turn) whenever the learner writes English of their own; the lighter
+  Gemini model often left the labels out. Chat replies no longer carry the Session Progress Footprint, because a
+  chat earns no XP and the numbers in it were made up.
 
 ## 2027-01-01
 
