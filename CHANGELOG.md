@@ -8,6 +8,10 @@ Notable changes to Seyyahname. Newest first; dates are YYYY-MM-DD.
 - Coach chat: words saved with "Save to vault" now get a Turkish meaning in the `Meaning (TR)` column. The chat
   instruction asked Gemini for a short English one. Curriculum words keep their English explanations, and words
   saved earlier are not changed.
+- Gemini fallback: a slow model now hands over too. A chat that has no first word after 15 seconds, or feedback
+  that has no answer after 45, goes to `GEMINI_FALLBACK_MODEL`; the log says "gave no answer in 15 s". On the live
+  site `gemini-flash-latest` held a chat for about 84 seconds before its 503, close to the 90-second limit for the
+  whole call. A reply that has started is never cut off by this.
 
 ## 2027-01-01
 

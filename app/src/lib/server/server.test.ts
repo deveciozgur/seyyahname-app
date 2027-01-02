@@ -8,7 +8,7 @@ import { createStorage } from './storage.ts';
 import { createSessionToken, revokeAllTokens, verifySessionToken } from './session.ts';
 import { AI_PER_MINUTE, GLOBAL_MAX_FAILS, MAX_FAILS, WINDOW_MS, aiBusyMessage, clientIp, createAiQuota, createLimiter, filePersist, proxyTrace } from './rate-limit.ts';
 import { chatInstruction, curriculumContext } from './coach-prompt.ts';
-import { chatContents, GeminiError, geminiMessage, generateFeedbackJson, streamChat } from './gemini.ts';
+import { chatContents, GEMINI_PATIENCE_MS, GeminiError, geminiMessage, generateFeedbackJson, streamChat } from './gemini.ts';
 import { contentSecurityPolicy, createNonce } from './csp.ts';
 import { readBodyText, readJsonObject } from './body.ts';
 import { APP_VERSION, configProblem, isSafeBaseUrl } from './env.ts';
@@ -487,6 +487,91 @@ test('a 503 before the first word moves the chat stream to the fallback model', 
   await assert.rejects(async () => {
     for await (const _ of streamChat('system', [{ role: 'user', parts: [{ text: 'hello' }] }], new AbortController().signal)) void _;
   }, (e: unknown) => e instanceof GeminiError && /Gemini error \(503\)/.test(e.message));
+});
+
+/**
+ * A stand-in Gemini whose default model keeps the learner waiting: `silent` never answers, `headers` opens the
+ * stream and sends nothing, `late` sends a first word at once and the rest after the patience has run out.
+ */
+async function slowPrimary(t: TestContext, how: 'silent' | 'headers' | 'late') {
+  const saved = { ...GEMINI_PATIENCE_MS };
+  const fallback = process.env.GEMINI_FALLBACK_MODEL;
+  delete process.env.GEMINI_FALLBACK_MODEL;
+  Object.assign(GEMINI_PATIENCE_MS, { chat: 150, feedback: 150 });
+  t.after(() => {
+    Object.assign(GEMINI_PATIENCE_MS, saved);
+    if (fallback !== undefined) process.env.GEMINI_FALLBACK_MODEL = fallback;
+  });
+  const logged: string[] = [];
+  t.mock.method(console, 'error', (m: unknown) => void logged.push(String(m)));
+  let closed = 0;
+  await standInGemini(t, (req, res) => {
+    const url = req.url ?? '';
+    const model = /\/models\/([^:]+):/.exec(url)?.[1] ?? '';
+    const reply = (text: string) => JSON.stringify({ candidates: [{ content: { role: 'model', parts: [{ text }] }, finishReason: 'STOP' }], modelVersion: model });
+    const stream = url.includes(':streamGenerateContent');
+    req.resume();
+    req.on('end', () => {
+      if (model === 'gemini-flash-latest') {
+        res.on('close', () => closed++);
+        if (how === 'silent') return;
+        res.setHeader('content-type', 'text/event-stream');
+        res.flushHeaders();
+        if (how === 'headers') return;
+        res.write(`data: ${reply('first ')}\n\n`);
+        setTimeout(() => res.end(`data: ${reply('second')}\n\n`), 400);
+        return;
+      }
+      res.setHeader('content-type', stream ? 'text/event-stream' : 'application/json');
+      res.end(stream ? `data: ${reply(model)}\n\n` : reply(model));
+    });
+  });
+  const chat = async () => {
+    const chunks: string[] = [];
+    for await (const text of streamChat('system', [{ role: 'user', parts: [{ text: 'hello' }] }], new AbortController().signal)) chunks.push(text);
+    return chunks;
+  };
+  return { chat, logged, closed: () => closed };
+}
+
+test('a model that keeps the learner waiting hands the chat to the fallback, and its call is stopped', async (t) => {
+  for (const how of ['silent', 'headers'] as const) {
+    const s = await slowPrimary(t, how);
+    assert.deepEqual(await s.chat(), ['gemini-3.5-flash-lite'], how);
+    assert.deepEqual(s.logged, ['Gemini model "gemini-flash-latest" gave no answer in 0.15 s; trying "gemini-3.5-flash-lite"']);
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(s.closed(), 1, `${how}: the slow call is closed`);
+  }
+});
+
+test('a chat reply that has started is not cut off, however long it takes', async (t) => {
+  const s = await slowPrimary(t, 'late');
+  assert.deepEqual(await s.chat(), ['first ', 'second']);
+  assert.deepEqual(s.logged, []);
+});
+
+test('slow feedback moves to the fallback too', async (t) => {
+  const s = await slowPrimary(t, 'silent');
+  assert.equal((await generateFeedbackJson('system', 'prompt')).model, 'gemini-3.5-flash-lite');
+  assert.equal(s.logged.length, 1);
+});
+
+test('a retry the AI quota refuses keeps its own error', async (t) => {
+  await busyPrimary(t, 400);
+  const quota = new Error('daily limit');
+  await assert.rejects(generateFeedbackJson('system', 'prompt', { type: 'object' }, undefined, () => { throw quota; }), (e: unknown) => e === quota);
+});
+
+test('the last model in line has no patience limit', async (t) => {
+  const s = await slowPrimary(t, 'silent');
+  process.env.GEMINI_FALLBACK_MODEL = 'off';
+  t.after(() => delete process.env.GEMINI_FALLBACK_MODEL);
+  const stop = new AbortController();
+  setTimeout(() => stop.abort(), 400);
+  const started = Date.now();
+  for await (const _ of streamChat('system', [{ role: 'user', parts: [{ text: 'hello' }] }], stop.signal)) void _;
+  assert.ok(Date.now() - started >= 350, 'it waited until the caller stopped it');
+  assert.deepEqual(s.logged, []);
 });
 
 test('the CSP runs scripts only with the nonce and loads nothing from other origins', () => {

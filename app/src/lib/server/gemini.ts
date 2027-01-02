@@ -15,6 +15,14 @@ export const GEMINI_API_VERSION = 'v1beta';
  */
 export const GEMINI_TIMEOUT_MS = 90_000;
 
+/**
+ * How long a model may keep the learner waiting before the call moves to the next one: for a chat, until the first
+ * word; for feedback, which arrives in one piece, until the whole answer. Google can hold a call for more than 80
+ * seconds and then refuse it. The last model in line has only GEMINI_TIMEOUT_MS, which covers all of them together.
+ * Tests shorten these.
+ */
+export const GEMINI_PATIENCE_MS = { chat: 15_000, feedback: 45_000 };
+
 /** The caller's signal (the browser went away) combined with the time limit. */
 const withTimeout = (signal?: AbortSignal) => (signal ? AbortSignal.any([signal, AbortSignal.timeout(GEMINI_TIMEOUT_MS)]) : AbortSignal.timeout(GEMINI_TIMEOUT_MS));
 const TIMEOUT_MESSAGE = 'Gemini took too long to answer. Please try again';
@@ -54,12 +62,30 @@ export function geminiMessage(err: unknown, model: string = env.geminiModel): st
 /**
  * The models to try, in order. Google answers 503 when a model is short of capacity ("experiencing high demand"),
  * sometimes for hours, and 429 when the key's quota for that model is used up (on the free tier each model has
- * its own); the same request then goes once to GEMINI_FALLBACK_MODEL. Nothing else moves on: a wrong key, a
- * missing model or a time-out would fail the same way on the other model. The refused call did no work, so the
- * second one is not counted against the AI quota again.
+ * its own); the same request then goes once to GEMINI_FALLBACK_MODEL. So does a call that is still silent after
+ * GEMINI_PATIENCE_MS. Nothing else moves on: a wrong key or a missing model would fail the same way on the other
+ * model. The learner got nothing from the first call, so the second one is not counted against the AI quota again.
  */
 const modelsToTry = () => [env.geminiModel, ...(env.geminiFallbackModel ? [env.geminiFallbackModel] : [])];
 const refused = (err: unknown): number => (err instanceof ApiError && (err.status === 503 || err.status === 429) ? err.status : 0);
+
+/** One model's turn: its signal, which also ends when `patience` runs out, and why a failed call moves on (if it does). */
+function turn(abortSignal: AbortSignal, patience: number, last: boolean) {
+  const slow = new AbortController();
+  const timer = last ? undefined : setTimeout(() => slow.abort(), patience);
+  return {
+    signal: last ? abortSignal : AbortSignal.any([abortSignal, slow.signal]),
+    /** The model answered (or its turn is over): it may take its time from here. */
+    done: () => clearTimeout(timer),
+    /** '' = do not move on. */
+    moveOn(err: unknown): string {
+      if (last || abortSignal.aborted) return '';
+      if (slow.signal.aborted) return `gave no answer in ${patience / 1000} s`;
+      return refused(err) ? `answered ${refused(err)}` : '';
+    },
+  };
+}
+const logMove = (model: string, why: string, next: string) => console.error(`Gemini model "${model}" ${why}; trying "${next}"`);
 
 /**
  * Triple-Layer feedback as JSON. A schema the model rejects (400) is retried in plain JSON mode; `beforeRetry`
@@ -69,27 +95,33 @@ const refused = (err: unknown): number => (err instanceof ApiError && (err.statu
 export async function generateFeedbackJson(systemInstruction: string, prompt: string, schema?: Record<string, unknown>, signal?: AbortSignal, beforeRetry?: () => void) {
   const contents: Content[] = [{ role: 'user', parts: [{ text: prompt }] }];
   const abortSignal = withTimeout(signal);
-  const base = { systemInstruction, responseMimeType: 'application/json', temperature: 0.4, maxOutputTokens: 8192, abortSignal };
+  const base = { systemInstruction, responseMimeType: 'application/json', temperature: 0.4, maxOutputTokens: 8192 };
   const models = modelsToTry();
   for (const [i, model] of models.entries()) {
-    const call = (withSchema: boolean) => ai().models.generateContent({ model, contents, config: withSchema && schema ? { ...base, responseJsonSchema: schema } : base });
+    const current = turn(abortSignal, GEMINI_PATIENCE_MS.feedback, i === models.length - 1);
+    const call = (withSchema: boolean) =>
+      ai().models.generateContent({ model, contents, config: { ...base, abortSignal: current.signal, ...(withSchema && schema ? { responseJsonSchema: schema } : {}) } });
     const fail = (err: unknown) => new GeminiError(timedOut(abortSignal) ? TIMEOUT_MESSAGE : geminiMessage(err, model), timedOut(abortSignal) ? 504 : 502);
-    const last = i === models.length - 1;
     let res;
+    let retryAllowed = true;
     try {
-      res = await call(true);
-    } catch (err) {
-      if (refused(err) && !last && !abortSignal.aborted) {
-        console.error(`Gemini model "${model}" answered ${refused(err)}; trying "${models[i + 1]}"`);
-        continue;
-      }
-      if (!(schema && err instanceof ApiError && err.status === 400 && !/api key/i.test(err.message))) throw fail(err);
-      beforeRetry?.();
       try {
+        res = await call(true);
+      } catch (err) {
+        if (!(schema && err instanceof ApiError && err.status === 400 && !/api key/i.test(err.message))) throw err;
+        retryAllowed = false;
+        beforeRetry?.(); // may throw: the learner's AI quota is used up
+        retryAllowed = true;
         res = await call(false);
-      } catch (retryErr) {
-        throw fail(retryErr);
       }
+    } catch (err) {
+      if (!retryAllowed) throw err;
+      const why = current.moveOn(err);
+      if (!why) throw fail(err);
+      logMove(model, why, models[i + 1]);
+      continue;
+    } finally {
+      current.done();
     }
     const text = res.text ?? '';
     if (!text) throw new GeminiError(`Gemini returned no answer (${res.candidates?.[0]?.finishReason ?? res.promptFeedback?.blockReason ?? 'empty'})`);
@@ -116,35 +148,27 @@ export async function* streamChat(systemInstruction: string, contents: Content[]
   const models = modelsToTry();
   for (const [i, model] of models.entries()) {
     const fail = (err: unknown) => new GeminiError(timedOut(abortSignal) ? TIMEOUT_MESSAGE : geminiMessage(err, model), timedOut(abortSignal) ? 504 : 502);
-    // A 503 or 429 moves to the next model only while nothing of this reply has been sent to the learner.
-    const moveOn = (err: unknown, sent: boolean) => refused(err) > 0 && !sent && i < models.length - 1 && !abortSignal.aborted;
-    let stream;
-    try {
-      stream = await ai().models.generateContentStream({ model, contents, config: { systemInstruction, temperature: 0.7, maxOutputTokens: 4096, abortSignal } });
-    } catch (err) {
-      if (moveOn(err, false)) {
-        console.error(`Gemini model "${model}" answered ${refused(err)}; trying "${models[i + 1]}"`);
-        continue;
-      }
-      throw fail(err);
-    }
+    const current = turn(abortSignal, GEMINI_PATIENCE_MS.chat, i === models.length - 1);
     let sent = false;
     try {
+      const stream = await ai().models.generateContentStream({ model, contents, config: { systemInstruction, temperature: 0.7, maxOutputTokens: 4096, abortSignal: current.signal } });
       for await (const chunk of stream) {
         const text = chunk.text;
         if (text) {
           sent = true;
+          current.done();
           yield text;
         }
       }
       return;
     } catch (err) {
       if (signal.aborted) return;
-      if (moveOn(err, sent)) {
-        console.error(`Gemini model "${model}" answered ${refused(err)}; trying "${models[i + 1]}"`);
-        continue;
-      }
-      throw fail(err);
+      // The reply moves to the next model only while nothing of it has been sent to the learner.
+      const why = sent ? '' : current.moveOn(err);
+      if (!why) throw fail(err);
+      logMove(model, why, models[i + 1]);
+    } finally {
+      current.done();
     }
   }
 }
